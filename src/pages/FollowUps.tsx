@@ -40,11 +40,7 @@ const statuses: FollowUpStatus[] = ["Pending", "Completed"];
 
 /* =================================================
 
-
-
    DATE / TIME HELPERS
-
-
 
 ================================================= */
 
@@ -104,11 +100,7 @@ function isToday(followUp: FollowUp): boolean {
 
 /* =================================================
 
-
-
    BADGE CLASSES
-
-
 
 ================================================= */
 
@@ -154,11 +146,7 @@ function relatedTypeClass(type?: FollowUpRelatedType) {
 
 /* =================================================
 
-
-
    PAGE
-
-
 
 ================================================= */
 
@@ -195,11 +183,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      LOAD FOLLOW-UPS
-
-
 
   ================================================= */
 
@@ -273,11 +257,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      LOAD SALES PERSONS
-
-
 
   ================================================= */
 
@@ -309,11 +289,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      ASSIGNED PERSON MAP
-
-
 
   ================================================= */
 
@@ -329,35 +305,15 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      FILTERED + SORTED FOLLOW-UPS
-
-
-
-
-
-
 
      IMPORTANT:
 
-
-
      Latest CREATED entry first.
-
-
 
      Oldest CREATED entry last.
 
-
-
-
-
-
-
      Filter → Sort → Pagination
-
-
 
   ================================================= */
 
@@ -453,27 +409,15 @@ export default function FollowUps() {
       .sort((a, b) => {
         /*
 
-
-
          * IMPORTANT:
-
-
 
          * createdAt determines entry order.
 
-
-
          *
-
-
 
          * Newest = first
 
-
-
          * Oldest = last
-
-
 
          */
 
@@ -483,11 +427,7 @@ export default function FollowUps() {
 
         /*
 
-
-
          * If createdAt is valid, newest first.
-
-
 
          */
 
@@ -497,27 +437,15 @@ export default function FollowUps() {
 
         /*
 
-
-
          * Safe fallback:
-
-
 
          * Follow-up ID is numeric and normally increases
 
-
-
          * with every new entry.
-
-
 
          *
 
-
-
          * FU-010 should come before FU-009.
-
-
 
          */
 
@@ -553,11 +481,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      SUMMARY
-
-
 
   ================================================= */
 
@@ -579,11 +503,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      PAGINATION
-
-
 
   ================================================= */
 
@@ -625,11 +545,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      ACTIONS
-
-
 
   ================================================= */
 
@@ -725,11 +641,7 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      SUMMARY CARD CLASS
-
-
 
   ================================================= */
 
@@ -743,7 +655,7 @@ export default function FollowUps() {
     const active = viewFilter === filter;
 
     return [
-      "rounded-xl border border-slate-200 border-l-4 bg-white p-4 text-left shadow-sm transition",
+      "rounded-xl border border-slate-200 border-l-4 bg-white p-3 text-left shadow-sm transition sm:p-4",
 
       "hover:shadow-md",
 
@@ -755,29 +667,23 @@ export default function FollowUps() {
 
   /* =================================================
 
-
-
      RENDER
-
-
 
   ================================================= */
 
   return (
-    <div className="mx-auto max-w-7xl">
+    <div className="mx-auto w-full max-w-7xl min-w-0">
       {/* =================================================
-
-
 
           PAGE HEADER
 
-
-
       ================================================= */}
 
-      <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="mb-4 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-start">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Follow-ups</h1>
+          <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
+            Follow-ups
+          </h1>
 
           <p className="mt-1 text-sm text-slate-500">
             Manage follow-ups across leads, clients, quotations and renewals.
@@ -787,7 +693,7 @@ export default function FollowUps() {
         <button
           type="button"
           onClick={() => navigate("/add-follow-up")}
-          className="shrink-0 rounded-lg bg-[#16A34A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#15803D]"
+          className="w-full shrink-0 rounded-lg bg-[#16A34A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#15803D] sm:w-auto"
         >
           + Add Follow-up
         </button>
@@ -795,15 +701,11 @@ export default function FollowUps() {
 
       {/* =================================================
 
-
-
           SUMMARY
-
-
 
       ================================================= */}
 
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => setViewFilter("All")}
@@ -919,16 +821,12 @@ export default function FollowUps() {
 
       {/* =================================================
 
-
-
           FILTERS
-
-
 
       ================================================= */}
 
-      <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-4 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-5">
           <input
             type="text"
             value={search}
@@ -1025,11 +923,7 @@ export default function FollowUps() {
 
       {/* =================================================
 
-
-
           TABLE
-
-
 
       ================================================= */}
 
@@ -1070,7 +964,141 @@ export default function FollowUps() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="space-y-3 p-3 md:hidden">
+              {paginatedFollowUps.map((followUp) => (
+                <article
+                  key={followUp.id}
+                  className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-slate-900">
+                        {followUp.relatedName || followUp.clientName || "—"}
+                      </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-slate-500">
+                          {followUp.id}
+                        </span>
+                        {followUp.relatedType && (
+                          <span
+                            className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${relatedTypeClass(followUp.relatedType)}`}
+                          >
+                            {followUp.relatedType}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md px-2 py-1 text-xs font-semibold ${statusClass(followUp.status)}`}
+                    >
+                      {followUp.status}
+                    </span>
+                  </div>
+                  {followUp.purpose && (
+                    <p className="mt-2 break-words text-xs text-slate-500">
+                      {followUp.purpose}
+                    </p>
+                  )}
+                  <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-xs text-slate-500">Contact</p>
+                      <p className="mt-1 break-words font-medium text-slate-800">
+                        {followUp.contactPerson || "—"}
+                      </p>
+                      {followUp.phone && (
+                        <p className="mt-0.5 break-words text-xs text-slate-500">
+                          {followUp.phone}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Follow-up</p>
+                      <p
+                        className={`mt-1 font-semibold ${isOverdue(followUp) ? "text-red-600" : "text-slate-800"}`}
+                      >
+                        {formatDate(followUp.followUpDate)}
+                      </p>
+                      {followUp.followUpTime && (
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {formatTime(followUp.followUpTime)}
+                        </p>
+                      )}
+                      {isOverdue(followUp) && (
+                        <span className="mt-1 inline-block rounded-md bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">
+                          Overdue
+                        </span>
+                      )}
+                      {isToday(followUp) && (
+                        <span className="mt-1 inline-block rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600">
+                          Today
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Assigned to</p>
+                      <p className="mt-1 break-words text-sm text-slate-700">
+                        {assignedNames.get(followUp.assignedTo) ||
+                          followUp.assignedTo ||
+                          "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Priority</p>
+                      <span
+                        className={`mt-1 inline-flex rounded-md px-2.5 py-1 text-xs font-semibold ${priorityClass(followUp.priority)}`}
+                      >
+                        {followUp.priority}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/follow-ups/${followUp.id}`)}
+                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700"
+                    >
+                      View
+                    </button>
+                    {followUp.status === "Pending" ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleComplete(followUp.id)}
+                        className="rounded-lg bg-[#16A34A] px-3 py-2 text-sm font-semibold text-white"
+                      >
+                        Complete
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleReopen(followUp.id)}
+                        className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-600"
+                      >
+                        Reopen
+                      </button>
+                    )}
+                    {showArchived ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleRestore(followUp.id)}
+                        className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700"
+                      >
+                        Restore
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleArchive(followUp.id)}
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-600"
+                      >
+                        Archive
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[1050px]">
                 <thead>
                   <tr className="border-b border-slate-200 bg-[#F4F7FA]">

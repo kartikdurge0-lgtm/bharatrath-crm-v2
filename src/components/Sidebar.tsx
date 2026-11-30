@@ -7,6 +7,7 @@ const menuSections = [
       { label: "Quotations", path: "/quotations", icon: "📋" },
       { label: "Invoices", path: "/invoices", icon: "🧾" },
       { label: "Payments", path: "/payments", icon: "💰" },
+      { label: "Accounting Invoices", path: "/accounting-invoices", icon: "🧾" },
     ],
   },
   {

@@ -6,14 +6,7 @@ import { playSound, speak } from "../audio/soundManager";
 
 export default function AuthCallback() {
   const navigate = useNavigate();
-
   const [error, setError] = useState("");
-
-  /*
-   * =====================================================
-   * LOGIN GREETING
-   * =====================================================
-   */
 
   const playLoginGreeting = () => {
     const hour = new Date().getHours();
@@ -25,11 +18,15 @@ export default function AuthCallback() {
           ? "Good afternoon"
           : "Good evening";
 
-    void playSound("notification").catch((error) => {
-      console.warn("Login notification sound unavailable:", error);
+    void playSound("notification").catch((err) => {
+      console.warn("[CRM Audio] Greeting chime failed:", err);
     });
 
-    speak(`${greeting}. Welcome to भारत रथ सीआरएम्.`);
+    speak(`${greeting}. Welcome to भारत रथ CRM.`, {
+      rate: 0.9,
+      pitch: 1.05,
+      volume: 0.9,
+    });
   };
 
   useEffect(() => {
@@ -39,16 +36,12 @@ export default function AuthCallback() {
       try {
         const url = new URL(window.location.href);
 
-        /* =================================================
-           1. CHECK OAUTH ERROR FROM PROVIDER / SUPABASE
-        ================================================= */
-
         const oauthError = url.searchParams.get("error");
         const oauthErrorCode = url.searchParams.get("error_code");
         const oauthErrorDescription = url.searchParams.get("error_description");
 
         if (oauthError || oauthErrorDescription) {
-          console.error("OAuth callback error:", {
+          console.error("[CRM Auth] OAuth error:", {
             oauthError,
             oauthErrorCode,
             oauthErrorDescription,
@@ -66,33 +59,20 @@ export default function AuthCallback() {
           return;
         }
 
-        /* =================================================
-           2. PKCE FLOW
-
-           Supabase Google OAuth normally returns:
-
-           /auth/callback?code=xxxxxxxx
-
-           The code must be exchanged for a session.
-        ================================================= */
-
         const code = url.searchParams.get("code");
-
         const flowId = url.searchParams.get("sb_flow_id");
 
         if (code) {
-          console.log("OAuth authorization code found.");
-
-          const exchangeResult = flowId
+          const result = flowId
             ? await supabase.auth.exchangeCodeForSession(code, {
                 flowId,
               })
             : await supabase.auth.exchangeCodeForSession(code);
 
-          const { data, error: exchangeError } = exchangeResult;
+          const { data, error: exchangeError } = result;
 
           if (exchangeError) {
-            console.error("OAuth code exchange error:", exchangeError);
+            console.error("[CRM Auth] Code exchange failed:", exchangeError);
 
             if (mounted) {
               setError(
@@ -103,7 +83,48 @@ export default function AuthCallback() {
             return;
           }
 
-          console.log("OAuth session created:", !!data.session);
+          if (!data.session) {
+            if (mounted) {
+              setError("Login session could not be created.");
+            }
+
+            return;
+          }
+
+          window.history.replaceState({}, document.title, "/auth/callback");
+
+          if (mounted) {
+            playLoginGreeting();
+            navigate("/", { replace: true });
+          }
+
+          return;
+        }
+
+        const hashParams = new URLSearchParams(
+          window.location.hash.substring(1),
+        );
+
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+
+        if (accessToken && refreshToken) {
+          const { data, error: sessionError } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+
+          if (sessionError) {
+            console.error("[CRM Auth] Hash session failed:", sessionError);
+
+            if (mounted) {
+              setError(
+                sessionError.message || "Unable to create login session.",
+              );
+            }
+
+            return;
+          }
 
           if (!data.session) {
             if (mounted) {
@@ -113,96 +134,23 @@ export default function AuthCallback() {
             return;
           }
 
-          /* =================================================
-             CLEAN CALLBACK URL
-          ================================================= */
-
           window.history.replaceState({}, document.title, "/auth/callback");
 
           if (mounted) {
             playLoginGreeting();
-
             navigate("/", { replace: true });
           }
 
           return;
         }
 
-        /* =================================================
-           3. BACKWARD COMPATIBILITY
-
-           If an older/implicit-flow callback gives tokens
-           in the URL hash, continue supporting it.
-        ================================================= */
-
-        const hash = window.location.hash.substring(1);
-
-        if (hash) {
-          const hashParams = new URLSearchParams(hash);
-
-          const accessToken = hashParams.get("access_token");
-
-          const refreshToken = hashParams.get("refresh_token");
-
-          if (accessToken && refreshToken) {
-            console.log("OAuth access/refresh tokens found in hash.");
-
-            const { data, error: sessionError } =
-              await supabase.auth.setSession({
-                access_token: accessToken,
-                refresh_token: refreshToken,
-              });
-
-            if (sessionError) {
-              console.error("Set session error:", sessionError);
-
-              if (mounted) {
-                setError(
-                  sessionError.message || "Unable to create login session.",
-                );
-              }
-
-              return;
-            }
-
-            console.log("Hash session created:", !!data.session);
-
-            if (!data.session) {
-              if (mounted) {
-                setError("Login session could not be created.");
-              }
-
-              return;
-            }
-
-            window.history.replaceState({}, document.title, "/auth/callback");
-
-            if (mounted) {
-              playLoginGreeting();
-
-              navigate("/", { replace: true });
-            }
-
-            return;
-          }
-        }
-
-        /* =================================================
-           4. CHECK EXISTING SESSION
-
-           Useful when Supabase has already restored the
-           session automatically.
-        ================================================= */
-
         const { data: sessionData, error: sessionError } =
           await supabase.auth.getSession();
 
-        if (!mounted) {
-          return;
-        }
+        if (!mounted) return;
 
         if (sessionError) {
-          console.error("Get session error:", sessionError);
+          console.error("[CRM Auth] Session retrieval failed:", sessionError);
 
           setError(sessionError.message || "Unable to retrieve login session.");
 
@@ -210,24 +158,16 @@ export default function AuthCallback() {
         }
 
         if (sessionData.session) {
-          console.log("Existing session found.");
-
           playLoginGreeting();
-
           navigate("/", { replace: true });
-
           return;
         }
-
-        /* =================================================
-           5. NOTHING FOUND
-        ================================================= */
 
         setError(
           "Login session could not be created. Please try signing in again.",
         );
       } catch (err) {
-        console.error("Authentication callback error:", err);
+        console.error("[CRM Auth] Callback failed:", err);
 
         if (mounted) {
           setError(
@@ -245,10 +185,6 @@ export default function AuthCallback() {
       mounted = false;
     };
   }, [navigate]);
-
-  /* =====================================================
-     ERROR
-  ===================================================== */
 
   if (error) {
     return (
@@ -271,10 +207,6 @@ export default function AuthCallback() {
       </div>
     );
   }
-
-  /* =====================================================
-     LOADING
-  ===================================================== */
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">

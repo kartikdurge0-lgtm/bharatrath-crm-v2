@@ -7,7 +7,7 @@ type Staff = {
   email: string | null;
 };
 
-type Status = "Present" | "Absent" | "Half Day" | "Leave";
+type Status = "Present" | "Absent" | "Half Day" | "Leave" | "Holiday";
 type MeetingStatus = "Present" | "Absent";
 type Location = "Office" | "WFH" | "Field";
 
@@ -61,7 +61,13 @@ const getMonthEnd = (date: string) => {
   return `${date.slice(0, 7)}-${String(new Date(year, month, 0).getDate()).padStart(2, "0")}`;
 };
 
-const statuses: Status[] = ["Present", "Absent", "Half Day", "Leave"];
+const statuses: Status[] = [
+  "Present",
+  "Absent",
+  "Half Day",
+  "Leave",
+  "Holiday",
+];
 const locations: Location[] = ["WFH", "Office", "Field"];
 
 const blankRow = (
@@ -71,7 +77,7 @@ const blankRow = (
 ): Attendance => ({
   sales_person_id: staffId,
   attendance_date: date,
-  status: "Present",
+  status: new Date(`${date}T12:00:00`).getDay() === 0 ? "Holiday" : "Present",
   work_location: location,
   work_update: "",
   blockers: "",
@@ -88,13 +94,16 @@ function codeForStatus(status: Status): string {
   if (status === "Present") return "P";
   if (status === "Absent") return "AB";
   if (status === "Half Day") return "HD";
-  return "L";
+  if (status === "Leave") return "L";
+  if (status === "Holiday") return "HOL";
+  return "—";
 }
 
 function statusPillClass(status: Status): string {
   if (status === "Present") return "bg-green-50 text-green-700";
   if (status === "Absent") return "bg-red-50 text-red-700";
   if (status === "Half Day") return "bg-amber-50 text-amber-700";
+  if (status === "Holiday") return "bg-blue-50 text-blue-700";
   return "bg-slate-100 text-slate-700";
 }
 
@@ -116,7 +125,7 @@ export default function DailyStatus() {
   const historyPageSize = 7;
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [meeting, setMeeting] = useState<MeetingRow | null>(null);
-  const [meetingTime, setMeetingTime] = useState("10:00");
+  const [meetingTime, setMeetingTime] = useState("11:00");
   const [agenda, setAgenda] = useState("Daily work planning");
   const [meetingNotes, setMeetingNotes] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
@@ -270,7 +279,7 @@ export default function DailyStatus() {
       setMeetingTime(
         currentMeeting?.meeting_time
           ? String(currentMeeting.meeting_time).slice(0, 5)
-          : "10:00",
+          : "11:00",
       );
       setAgenda(currentMeeting?.agenda ?? "Daily work planning");
       setMeetingNotes(currentMeeting?.notes ?? "");
@@ -330,7 +339,8 @@ export default function DailyStatus() {
         ...current[staffId],
         status:
           current[staffId]?.status === "Half Day" ||
-          current[staffId]?.status === "Leave"
+          current[staffId]?.status === "Leave" ||
+          current[staffId]?.status === "Holiday"
             ? current[staffId].status
             : status,
       },
@@ -397,6 +407,26 @@ export default function DailyStatus() {
         "Could not copy automatically. Please try again or copy the meeting details manually.",
       );
     }
+  };
+
+  const markAllAsHoliday = () => {
+    if (!isAdmin) return;
+
+    setRows((current) => {
+      const updated = { ...current };
+
+      for (const person of staff) {
+        updated[person.id] = {
+          ...(updated[person.id] ?? blankRow(person.id, date, "")),
+          status: "Holiday",
+        };
+      }
+
+      return updated;
+    });
+
+    setMessage("All active staff marked as Holiday. Click Save to confirm.");
+    setError("");
   };
 
   const saveAll = async () => {
@@ -587,6 +617,7 @@ export default function DailyStatus() {
           absent: records.filter((row) => row.status === "Absent").length,
           halfDay: records.filter((row) => row.status === "Half Day").length,
           leave: records.filter((row) => row.status === "Leave").length,
+          holiday: records.filter((row) => row.status === "Holiday").length,
           wfh: records.filter((row) => row.work_location === "WFH").length,
           office: records.filter((row) => row.work_location === "Office")
             .length,
@@ -623,6 +654,7 @@ export default function DailyStatus() {
       if (status === "Absent") return "AB";
       if (status === "Half Day") return "HD";
       if (status === "Leave") return "L";
+      if (status === "Holiday") return "HOL";
       return "—";
     };
 
@@ -636,6 +668,7 @@ export default function DailyStatus() {
       "Employee",
       ...monthDates.map((day) => Number(day.slice(-2))),
       "Attendance Total",
+      "",
       "",
       "",
       "",
@@ -658,6 +691,7 @@ export default function DailyStatus() {
       "AB",
       "HD",
       "L",
+      "HOL",
       "WFH",
       "Office",
       "Field",
@@ -690,6 +724,7 @@ export default function DailyStatus() {
         personRows.filter((row) => row.status === "Absent").length,
         personRows.filter((row) => row.status === "Half Day").length,
         personRows.filter((row) => row.status === "Leave").length,
+        personRows.filter((row) => row.status === "Holiday").length,
         personRows.filter((row) => row.work_location === "WFH").length,
         personRows.filter((row) => row.work_location === "Office").length,
         personRows.filter((row) => row.work_location === "Field").length,
@@ -711,6 +746,7 @@ export default function DailyStatus() {
       monthRows.filter((row) => row.status === "Absent").length,
       monthRows.filter((row) => row.status === "Half Day").length,
       monthRows.filter((row) => row.status === "Leave").length,
+      monthRows.filter((row) => row.status === "Holiday").length,
       monthRows.filter((row) => row.work_location === "WFH").length,
       monthRows.filter((row) => row.work_location === "Office").length,
       monthRows.filter((row) => row.work_location === "Field").length,
@@ -928,7 +964,7 @@ export default function DailyStatus() {
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-semibold text-slate-900">
               Daily Attendance & Work Location
@@ -938,9 +974,23 @@ export default function DailyStatus() {
               separately.
             </p>
           </div>
-          <span className="whitespace-nowrap text-xs text-slate-500">
-            {notSet} locations not set
-          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-slate-500">
+              {notSet} locations not set
+            </span>
+
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={markAllAsHoliday}
+                disabled={loading || saving || staff.length === 0}
+                className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+              >
+                Company Holiday
+              </button>
+            )}
+          </div>
         </div>
         {loading ? (
           <p className="p-6 text-center text-sm text-slate-500">
@@ -1156,6 +1206,7 @@ export default function DailyStatus() {
               if (status === "Absent") return "AB";
               if (status === "Half Day") return "HD";
               if (status === "Leave") return "L";
+              if (status === "Holiday") return "HOL";
               return "—";
             };
             const statusClass = (status: Status | undefined) => {
@@ -1163,6 +1214,7 @@ export default function DailyStatus() {
               if (status === "Absent") return "bg-red-50 text-red-700";
               if (status === "Half Day") return "bg-amber-50 text-amber-700";
               if (status === "Leave") return "bg-slate-100 text-slate-700";
+              if (status === "Holiday") return "bg-blue-50 text-blue-700";
               return "text-slate-300";
             };
             return (
@@ -1184,7 +1236,7 @@ export default function DailyStatus() {
                       </th>
                     ))}
                     <th
-                      colSpan={4}
+                      colSpan={5}
                       className="border-l border-slate-200 px-3 py-2 font-semibold"
                     >
                       Attendance Total
@@ -1220,6 +1272,7 @@ export default function DailyStatus() {
                     <th className="px-2 py-2 text-red-600">AB</th>
                     <th className="px-2 py-2 text-amber-700">HD</th>
                     <th className="px-2 py-2">L</th>
+                    <th className="px-2 py-2 text-blue-700">HOL</th>
                     <th className="border-l border-slate-200 px-2 py-2">WFH</th>
                     <th className="px-2 py-2">Office</th>
                     <th className="px-2 py-2">Field</th>
@@ -1296,6 +1349,12 @@ export default function DailyStatus() {
                               .length
                           }
                         </td>
+                        <td className="px-2 py-3 text-blue-700">
+                          {
+                            personRows.filter((row) => row.status === "Holiday")
+                              .length
+                          }
+                        </td>
                         <td className="border-l border-slate-200 px-2 py-3">
                           {
                             personRows.filter(
@@ -1329,7 +1388,7 @@ export default function DailyStatus() {
                   {staff.length === 0 && (
                     <tr>
                       <td
-                        colSpan={daysInMonth + 10}
+                        colSpan={daysInMonth + 11}
                         className="px-4 py-6 text-center text-slate-500"
                       >
                         No staff data available.
@@ -1377,6 +1436,12 @@ export default function DailyStatus() {
                     </td>
                     <td className="px-2 py-3">
                       {monthRows.filter((row) => row.status === "Leave").length}
+                    </td>
+                    <td className="px-2 py-3 text-blue-700">
+                      {
+                        monthRows.filter((row) => row.status === "Holiday")
+                          .length
+                      }
                     </td>
                     <td className="border-l border-slate-200 px-2 py-3">
                       {
@@ -1441,6 +1506,7 @@ export default function DailyStatus() {
                   <th className="px-3 py-3 font-medium">AB</th>
                   <th className="px-3 py-3 font-medium">HD</th>
                   <th className="px-3 py-3 font-medium">L</th>
+                  <th className="px-3 py-3 font-medium">HOL</th>
                   <th className="px-3 py-3 font-medium">WFH</th>
                   <th className="px-3 py-3 font-medium">Office</th>
                   <th className="px-3 py-3 font-medium">Field</th>
@@ -1458,6 +1524,7 @@ export default function DailyStatus() {
                     <td className="px-3 py-3 text-red-600">{item.absent}</td>
                     <td className="px-3 py-3 text-amber-700">{item.halfDay}</td>
                     <td className="px-3 py-3">{item.leave}</td>
+                    <td className="px-3 py-3 text-blue-700">{item.holiday}</td>
                     <td className="px-3 py-3">{item.wfh}</td>
                     <td className="px-3 py-3">{item.office}</td>
                     <td className="px-3 py-3">{item.field}</td>
@@ -1478,7 +1545,7 @@ export default function DailyStatus() {
                 {pagedDailySummary.length === 0 && (
                   <tr>
                     <td
-                      colSpan={10}
+                      colSpan={11}
                       className="px-4 py-6 text-center text-slate-500"
                     >
                       No saved daily summaries for this month yet.

@@ -21,6 +21,8 @@ import { supabase } from "../lib/supabase";
 
 import { playSound, speak } from "../audio/soundManager";
 
+import { downloadCrmBackup } from "../data/backupStore";
+
 type SettingsSection =
   | "business"
   | "team"
@@ -1684,61 +1686,62 @@ export default function Settings() {
             </section>
           )}
 
-          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div>
-              <h3 className="font-semibold text-slate-900">
-                🔊 Sound & Voice Test
-              </h3>
+          {activeSection === "business" && (
+            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div>
+                <h3 className="font-semibold text-slate-900">
+                  🔊 Sound & Voice Test
+                </h3>
 
-              <p className="mt-1 text-xs text-slate-500">
-                Test CRM sound and voice feedback before connecting it to
-                transactions.
-              </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Test CRM sound and voice feedback before connecting it to
+                  transactions.
+                </p>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void playSound("success")}
+                  className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
+                >
+                  🔔 Success
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void playSound("payment-success")}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  💰 Payment
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void playSound("notification")}
+                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  🔔 Notification
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void playSound("error")}
+                  className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+                >
+                  ⚠️ Error
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => speak("Payment received")}
+                  className="rounded-lg border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-purple-600 hover:bg-purple-50"
+                >
+                  🗣️ Voice
+                </button>
+              </div>
             </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void playSound("success")}
-                className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-              >
-                🔔 Success
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void playSound("payment-success")}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-              >
-                💰 Payment
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void playSound("notification")}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                🔔 Notification
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void playSound("error")}
-                className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
-              >
-                ⚠️ Error
-              </button>
-
-              <button
-                type="button"
-                onClick={() => speak("Payment received")}
-                className="rounded-lg border border-purple-200 bg-white px-4 py-2 text-sm font-semibold text-purple-600 hover:bg-purple-50"
-              >
-                🗣️ Voice
-              </button>
-            </div>
-          </div>
-
+          )}
           {/* ARCHIVED RECORDS */}
 
           {activeSection === "archived" && <ArchivedRecords />}
@@ -2113,22 +2116,41 @@ export default function Settings() {
                   <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg bg-green-50 text-green-600">
                     ↓
                   </div>
-
                   <h3 className="font-semibold text-slate-900">Export Data</h3>
-
                   <p className="mt-1 text-sm text-slate-500">
                     Export CRM records for backup.
                   </p>
-
                   <button
                     type="button"
-                    onClick={() =>
-                      window.alert(
-                        "Full CRM export will be added in the next step.",
-                      )
-                    }
-                    className="mt-4 w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 sm:w-auto"
+                    onClick={async () => {
+                      try {
+                        await downloadCrmBackup([
+                          "clients",
+                          "leads",
+                          "follow_ups",
+                          "renewals",
+                          "quotations",
+                          "invoices",
+                          "invoice_items",
+                          "payments",
+                          "services",
+                          "sales_persons",
+                          "activity_logs",
+                        ]);
+
+                        window.alert("CRM backup downloaded successfully.");
+                      } catch (error) {
+                        console.error("CRM backup failed:", error);
+                        window.alert(
+                          error instanceof Error
+                            ? error.message
+                            : "CRM backup failed.",
+                        );
+                      }
+                    }}
+                    className="mt-4 w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white"
                   >
+                    {" "}
                     Export Data
                   </button>
                 </div>

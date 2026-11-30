@@ -58,6 +58,7 @@ import EditInvoice from "./pages/EditInvoice";
 
 // Payments
 import Payments from "./pages/Payments";
+import AccountingInvoices from "./pages/AccountingInvoices";
 
 // Reports
 import Reports from "./pages/Reports";
@@ -202,6 +203,7 @@ function App() {
             ================================================= */}
 
             <Route path="/payments" element={<Payments />} />
+            <Route path="/accounting-invoices" element={<AccountingInvoices />} />
 
             {/* =================================================
                 REPORTS

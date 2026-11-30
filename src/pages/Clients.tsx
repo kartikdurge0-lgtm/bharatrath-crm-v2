@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { getActiveClientsFromSupabase, type Client } from "../data/clientStore";
 import Pagination from "../components/Pagination";
+import { INDIAN_STATES } from "../data/indianStates";
 
 const PAGE_SIZE = 6;
 
@@ -35,6 +36,7 @@ export default function Clients() {
   const [clients, setClients] = useState<Client[]>([]);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [stateFilter, setStateFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
 
   /* =================================================
@@ -134,7 +136,13 @@ export default function Clients() {
         const matchesStatus =
           statusFilter === "all" || status === statusFilter.toLowerCase();
 
-        return matchesSearch && matchesStatus;
+        const clientState = (client.state || "").trim().toLowerCase();
+
+        const matchesState =
+          stateFilter === "all" ||
+          clientState === stateFilter.trim().toLowerCase();
+
+        return matchesSearch && matchesStatus && matchesState;
       })
       .sort((a, b) => {
         /*
@@ -158,7 +166,7 @@ export default function Clients() {
           sensitivity: "base",
         });
       });
-  }, [clients, search, statusFilter]);
+  }, [clients, search, statusFilter, stateFilter]);
 
   /* =================================================
      RESET PAGE WHEN FILTER CHANGES
@@ -166,7 +174,7 @@ export default function Clients() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, stateFilter]);
 
   /* =================================================
      PAGINATION
@@ -251,11 +259,11 @@ export default function Clients() {
       </div>
 
       {/* =================================================
-          SEARCH & FILTER
-      ================================================= */}
+    SEARCH & FILTER
+================================================= */}
 
       <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
-        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
+        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_180px_220px]">
           {/* Search */}
 
           <div className="min-w-0">
@@ -287,13 +295,33 @@ export default function Clients() {
               onChange={(event) => setStatusFilter(event.target.value)}
               className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-700 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100 sm:h-11 sm:px-4"
             >
-              <option value="all">All Status</option>
-
+              <option value="all">Client Status</option>
               <option value="active">Active</option>
-
               <option value="pending">Pending</option>
-
               <option value="inactive">Inactive</option>
+            </select>
+          </div>
+
+          {/* State */}
+
+          <div className="min-w-0">
+            <label htmlFor="client-state-filter" className="sr-only">
+              Filter by state
+            </label>
+
+            <select
+              id="client-state-filter"
+              value={stateFilter}
+              onChange={(event) => setStateFilter(event.target.value)}
+              className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-700 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100 sm:h-11 sm:px-4"
+            >
+              <option value="all">All States</option>
+
+              {INDIAN_STATES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -312,12 +340,13 @@ export default function Clients() {
           {filteredClients.length === 1 ? "client" : "clients"}
         </p>
 
-        {search || statusFilter !== "all" ? (
+        {search || statusFilter !== "all" || stateFilter !== "all" ? (
           <button
             type="button"
             onClick={() => {
               setSearch("");
               setStatusFilter("all");
+              setStateFilter("all");
             }}
             className="shrink-0 text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900 sm:text-sm"
           >

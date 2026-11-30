@@ -1506,6 +1506,12 @@ export async function addInvoicePayment(
     .single();
 
   if (error) {
+    const stateError = "Please update client state before recording payment.";
+
+    if (error.message.includes(stateError)) {
+      throw new Error(stateError);
+    }
+
     throw new Error(`Failed to add payment: ${error.message}`);
   }
 

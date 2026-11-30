@@ -4,15 +4,18 @@ export type SoundType =
   | "error"
   | "notification";
 
-const SOUND_VOLUME = 0.18;
+const SOUND_VOLUME = 0.14;
 
 let audioContext: AudioContext | null = null;
+let speechTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingVoiceListener: (() => void) | null = null;
+let speechRequestId = 0;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
 
   try {
-    if (!audioContext) {
+    if (!audioContext || audioContext.state === "closed") {
       const AudioContextClass =
         window.AudioContext ||
         (
@@ -22,11 +25,13 @@ function getAudioContext(): AudioContext | null {
         ).webkitAudioContext;
 
       if (!AudioContextClass) return null;
+
       audioContext = new AudioContextClass();
     }
 
     return audioContext;
-  } catch {
+  } catch (error) {
+    console.warn("[CRM Audio] AudioContext unavailable:", error);
     return null;
   }
 }
@@ -39,8 +44,15 @@ async function resumeAudioContext(): Promise<AudioContext | null> {
     if (context.state === "suspended") {
       await context.resume();
     }
+
+    if (context.state !== "running") {
+      console.warn("[CRM Audio] Context state:", context.state);
+      return null;
+    }
+
     return context;
-  } catch {
+  } catch (error) {
+    console.warn("[CRM Audio] Resume failed:", error);
     return null;
   }
 }
@@ -51,9 +63,11 @@ function playTone(
   duration: number,
   startDelay = 0,
   type: OscillatorType = "sine",
+  volume = SOUND_VOLUME,
 ): void {
   const oscillator = context.createOscillator();
   const gainNode = context.createGain();
+
   const startTime = context.currentTime + startDelay;
   const endTime = startTime + duration;
 
@@ -61,64 +75,109 @@ function playTone(
   oscillator.frequency.setValueAtTime(frequency, startTime);
 
   gainNode.gain.setValueAtTime(0.001, startTime);
-  gainNode.gain.exponentialRampToValueAtTime(SOUND_VOLUME, startTime + 0.02);
+  gainNode.gain.exponentialRampToValueAtTime(
+    volume,
+    startTime + Math.min(0.035, duration / 3),
+  );
   gainNode.gain.exponentialRampToValueAtTime(0.001, endTime);
 
   oscillator.connect(gainNode);
   gainNode.connect(context.destination);
+
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gainNode.disconnect();
+  };
+
   oscillator.start(startTime);
-  oscillator.stop(endTime + 0.02);
+  oscillator.stop(endTime + 0.03);
 }
 
 export async function playSound(sound: SoundType): Promise<void> {
   const context = await resumeAudioContext();
   if (!context) return;
 
-  switch (sound) {
-    case "success":
-      playTone(context, 660, 0.12);
-      playTone(context, 880, 0.16, 0.1);
-      break;
+  try {
+    switch (sound) {
+      case "success":
+        playTone(context, 659.25, 0.12);
+        playTone(context, 880, 0.18, 0.1);
+        break;
 
-    case "payment-success":
-      playTone(context, 523.25, 0.12);
-      playTone(context, 659.25, 0.12, 0.1);
-      playTone(context, 783.99, 0.2, 0.2);
-      break;
+      case "payment-success":
+        playTone(context, 523.25, 0.13);
+        playTone(context, 659.25, 0.13, 0.12);
+        playTone(context, 783.99, 0.16, 0.24);
+        playTone(context, 1046.5, 0.24, 0.36, "sine", 0.12);
+        break;
 
-    case "error":
-      playTone(context, 330, 0.16, 0, "triangle");
-      playTone(context, 220, 0.2, 0.16, "triangle");
-      break;
+      case "error":
+        playTone(context, 392, 0.13, 0, "triangle", 0.11);
+        playTone(context, 311.13, 0.18, 0.14, "triangle", 0.11);
+        break;
 
-    case "notification":
-      playTone(context, 740, 0.1);
-      playTone(context, 740, 0.12, 0.12);
-      break;
+      case "notification":
+        playTone(context, 659.25, 0.18, 0, "sine", 0.12);
+        playTone(context, 880, 0.26, 0.13, "sine", 0.12);
+        break;
+    }
+  } catch (error) {
+    console.warn("[CRM Audio] Playback failed:", error);
   }
 }
 
-function getHindiFemaleVoice(): SpeechSynthesisVoice | undefined {
+function getPreferredVoice(text: string): SpeechSynthesisVoice | undefined {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return undefined;
   }
 
   const voices = window.speechSynthesis.getVoices();
 
-  const hindiVoices = voices.filter((voice) =>
-    voice.lang.toLowerCase().startsWith("hi"),
+  // Select a voice according to the script/language of the text.
+  const containsHindi = /[\u0900-\u097F]/.test(text);
+
+  const preferredNames = [
+    "female",
+    "woman",
+    "swara",
+    "neerja",
+    "heera",
+    "priya",
+    "veena",
+    "lekha",
+  ];
+
+  const matchingVoices = voices.filter((voice) =>
+    containsHindi ? /^hi(-|_)/i.test(voice.lang) : /^en-in$/i.test(voice.lang),
   );
 
   return (
-    hindiVoices.find((voice) => {
-      const name = voice.name.toLowerCase();
-      return (
-        name.includes("female") ||
-        name.includes("swara") ||
-        name.includes("neerja")
-      );
-    }) ?? hindiVoices[0]
+    matchingVoices.find((voice) =>
+      preferredNames.some((name) => voice.name.toLowerCase().includes(name)),
+    ) ??
+    matchingVoices[0] ??
+    voices.find((voice) =>
+      containsHindi
+        ? voice.lang.toLowerCase().startsWith("hi")
+        : voice.lang.toLowerCase().startsWith("en"),
+    ) ??
+    voices[0]
   );
+}
+
+function removePendingVoiceListener(): void {
+  if (
+    pendingVoiceListener &&
+    typeof window !== "undefined" &&
+    "speechSynthesis" in window
+  ) {
+    window.speechSynthesis.removeEventListener(
+      "voiceschanged",
+      pendingVoiceListener,
+    );
+  }
+
+  pendingVoiceListener = null;
 }
 
 export function speak(
@@ -130,38 +189,104 @@ export function speak(
   },
 ): void {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    console.warn("[CRM Speech] Speech synthesis unavailable.");
     return;
   }
 
-  try {
-    const speakNow = () => {
-      try {
-        const utterance = new SpeechSynthesisUtterance(text);
-        const voice = getHindiFemaleVoice();
+  const synthesis = window.speechSynthesis;
+  const requestId = ++speechRequestId;
 
-        utterance.lang = voice?.lang ?? "hi-IN";
-        if (voice) utterance.voice = voice;
+  removePendingVoiceListener();
 
-        utterance.rate = options?.rate ?? 0.9;
-        utterance.pitch = options?.pitch ?? 1.05;
-        utterance.volume = options?.volume ?? 0.9;
+  if (speechTimer) {
+    clearTimeout(speechTimer);
+    speechTimer = null;
+  }
 
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        // Voice is optional.
+  const speakNow = () => {
+    if (requestId !== speechRequestId) return;
+
+    removePendingVoiceListener();
+
+    try {
+      const utterance = new SpeechSynthesisUtterance(text);
+      const voice = getPreferredVoice(text);
+
+      const containsHindi = /[\u0900-\u097F]/.test(text);
+
+      utterance.lang = voice?.lang ?? (containsHindi ? "hi-IN" : "en-IN");
+
+      if (voice) {
+        utterance.voice = voice;
       }
+
+      utterance.rate = options?.rate ?? 0.9;
+      utterance.pitch = options?.pitch ?? 1.05;
+      utterance.volume = options?.volume ?? 0.9;
+
+      utterance.onstart = () => {
+        console.info("[CRM Speech] Started", {
+          voice: utterance.voice?.name ?? "browser default",
+          language: utterance.lang,
+        });
+      };
+
+      utterance.onerror = (event) => {
+        console.warn("[CRM Speech] Error:", event.error);
+      };
+
+      utterance.onend = () => {
+        console.info("[CRM Speech] Finished");
+      };
+
+      if (synthesis.speaking || synthesis.pending) {
+        synthesis.cancel();
+      }
+
+      speechTimer = setTimeout(() => {
+        speechTimer = null;
+
+        if (requestId !== speechRequestId) return;
+
+        try {
+          synthesis.speak(utterance);
+        } catch (error) {
+          console.warn("[CRM Speech] Start failed:", error);
+        }
+      }, 100);
+    } catch (error) {
+      console.warn("[CRM Speech] Setup failed:", error);
+    }
+  };
+
+  try {
+    if (synthesis.getVoices().length > 0) {
+      speakNow();
+      return;
+    }
+
+    let handled = false;
+
+    const handleVoicesChanged = () => {
+      if (handled || requestId !== speechRequestId) return;
+
+      handled = true;
+      speakNow();
     };
 
-    if (window.speechSynthesis.getVoices().length > 0) {
+    pendingVoiceListener = handleVoicesChanged;
+
+    synthesis.addEventListener("voiceschanged", handleVoicesChanged);
+
+    // Fallback for browsers that do not promptly load voices.
+    setTimeout(() => {
+      if (handled || requestId !== speechRequestId) return;
+
+      handled = true;
       speakNow();
-    } else {
-      window.speechSynthesis.addEventListener("voiceschanged", speakNow, {
-        once: true,
-      });
-    }
-  } catch {
-    // Voice errors must not interrupt CRM workflows.
+    }, 1000);
+  } catch (error) {
+    console.warn("[CRM Speech] Unavailable:", error);
   }
 }
 
@@ -174,9 +299,18 @@ export function stopVoice(): void {
     return;
   }
 
+  speechRequestId++;
+
+  if (speechTimer) {
+    clearTimeout(speechTimer);
+    speechTimer = null;
+  }
+
+  removePendingVoiceListener();
+
   try {
     window.speechSynthesis.cancel();
-  } catch {
-    // Ignore cancellation errors.
+  } catch (error) {
+    console.warn("[CRM Speech] Stop failed:", error);
   }
 }

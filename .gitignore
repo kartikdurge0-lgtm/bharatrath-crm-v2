@@ -24,3 +24,10 @@ dist-ssr
 *.sw?
 # Supabase local metadata
 supabase/.temp/
+
+db-backups/
+
+# Local backup folders - never commit
+/accounting-invoices-backup-20261118/
+/accounting-invoices-backup-20261120/
+/client-location-backup-20261118/

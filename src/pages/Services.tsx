@@ -20,13 +20,29 @@ function getServiceSequence(id: string): number {
   return Number.isFinite(number) ? number : 0;
 }
 
+function getRenewalLabel(months: number | null | undefined): string {
+  const value = Number(months ?? 0);
+
+  if (!Number.isInteger(value) || value < 0) {
+    return "No Renewal";
+  }
+
+  if (value === 0) return "No Renewal";
+  if (value === 1) return "1 Month";
+  if (value === 3) return "3 Months";
+  if (value === 6) return "6 Months";
+  if (value === 12) return "1 Year";
+  if (value === 24) return "2 Years";
+
+  return `${value} Months`;
+}
+
 /* =========================================================
    LATEST SERVICE FIRST
 ========================================================= */
 
 function sortServicesLatestFirst(a: Service, b: Service): number {
   const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-
   const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
 
   const validA = Number.isFinite(dateA);
@@ -37,7 +53,6 @@ function sortServicesLatestFirst(a: Service, b: Service): number {
   }
 
   if (validA && !validB) return -1;
-
   if (!validA && validB) return 1;
 
   return getServiceSequence(b.id) - getServiceSequence(a.id);
@@ -51,13 +66,9 @@ export default function Services() {
   const navigate = useNavigate();
 
   const [services, setServices] = useState<Service[]>([]);
-
   const [search, setSearch] = useState("");
-
   const [categoryFilter, setCategoryFilter] = useState("all");
-
   const [statusFilter, setStatusFilter] = useState("all");
-
   const [currentPage, setCurrentPage] = useState(1);
 
   /* =======================================================
@@ -88,6 +99,8 @@ export default function Services() {
       default_price: Number(service.default_price || 0),
 
       billing_type: service.billing_type,
+
+      renewal_interval_months: Number(service.renewal_interval_months ?? 0),
 
       sac_code: service.sac_code || "",
 
@@ -327,19 +340,12 @@ export default function Services() {
             className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
           >
             <option value="all">All Categories</option>
-
             <option value="Website">Website</option>
-
             <option value="App">App</option>
-
             <option value="Digital Marketing">Digital Marketing</option>
-
             <option value="Domain & Hosting">Domain & Hosting</option>
-
             <option value="AMC">AMC</option>
-
             <option value="Software">Software</option>
-
             <option value="Other">Other</option>
           </select>
 
@@ -351,9 +357,7 @@ export default function Services() {
             className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-700 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100"
           >
             <option value="all">All Status</option>
-
             <option value="active">Active</option>
-
             <option value="inactive">Inactive</option>
           </select>
         </div>
@@ -375,7 +379,7 @@ export default function Services() {
         {paginatedServices.length > 0 ? (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px]">
+              <table className="w-full min-w-[1100px]">
                 <thead>
                   <tr className="border-b border-slate-200 bg-[#F4F7FA]">
                     <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -388,6 +392,10 @@ export default function Services() {
 
                     <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                       Billing
+                    </th>
+
+                    <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Renewal
                     </th>
 
                     <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -456,6 +464,14 @@ export default function Services() {
                       <td className="px-5 py-3.5">
                         <span className="whitespace-nowrap text-sm text-slate-700">
                           {service.billing_type}
+                        </span>
+                      </td>
+
+                      {/* RENEWAL */}
+
+                      <td className="px-5 py-3.5">
+                        <span className="whitespace-nowrap text-sm text-slate-700">
+                          {getRenewalLabel(service.renewal_interval_months)}
                         </span>
                       </td>
 

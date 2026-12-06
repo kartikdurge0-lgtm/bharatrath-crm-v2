@@ -1,5 +1,16 @@
 import { supabase } from "../lib/supabase";
 import { createActivityLog } from "./activityLogStore";
+import { queueNotificationEvent } from "./notificationEventStore";
+
+async function notifyServiceEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Service notification could not be queued:", error);
+  }
+}
 
 export type ServiceStatus = "Active" | "Inactive";
 
@@ -28,6 +39,8 @@ export type Service = {
   default_price: number;
 
   billing_type: BillingType;
+
+  renewal_interval_months?: number;
 
   sac_code: string;
 
@@ -65,6 +78,12 @@ function getServiceBillingType(service: Service): BillingType {
   return service.billing_type || service.billingType || "One Time";
 }
 
+function getServiceRenewalInterval(service: Service): number {
+  const months = Number(service.renewal_interval_months ?? 0);
+
+  return Number.isInteger(months) && months >= 0 ? months : 0;
+}
+
 function getServiceSacCode(service: Service): string {
   return service.sac_code || service.sacCode || "";
 }
@@ -76,6 +95,10 @@ function getServiceGstPercent(service: Service): GSTPercent {
 function getServiceStatus(service: Service): ServiceStatus {
   return service.status || "Active";
 }
+
+/* =====================================================
+   MAP DATABASE SERVICE
+===================================================== */
 
 function mapDbService(row: any): Service {
   return {
@@ -91,6 +114,8 @@ function mapDbService(row: any): Service {
 
     billing_type: (row.billing_type ?? "One Time") as BillingType,
 
+    renewal_interval_months: Number(row.renewal_interval_months ?? 0),
+
     sac_code: String(row.sac_code ?? ""),
 
     gst_percent: Number(row.gst_percent ?? 18) as GSTPercent,
@@ -105,9 +130,13 @@ function mapDbService(row: any): Service {
 
     /* Compatibility */
     serviceName: String(row.name ?? ""),
+
     defaultPrice: Number(row.default_price ?? 0),
+
     billingType: (row.billing_type ?? "One Time") as BillingType,
+
     sacCode: String(row.sac_code ?? ""),
+
     gstPercent: Number(row.gst_percent ?? 18) as GSTPercent,
   };
 }
@@ -244,6 +273,7 @@ export async function addService(service: Service): Promise<Service | null> {
         description: service.description || null,
         default_price: getServicePrice(service),
         billing_type: getServiceBillingType(service),
+        renewal_interval_months: getServiceRenewalInterval(service),
         sac_code: getServiceSacCode(service) || null,
         gst_percent: getServiceGstPercent(service),
         is_active: getServiceStatus(service) === "Active",
@@ -267,7 +297,14 @@ export async function addService(service: Service): Promise<Service | null> {
       description: `Service "${getServiceName(newService)}" created.`,
       new_data: newService as unknown as Record<string, unknown>,
     });
-
+    await notifyServiceEvent({
+      module: "services",
+      action: "created",
+      title: "New Service Created",
+      message: `New service created: ${getServiceName(newService)}`,
+      related_entity_type: "service",
+      related_entity_id: newService.id,
+    });
     return newService;
   } catch (error) {
     console.error("Unexpected add service error:", error);
@@ -330,6 +367,16 @@ export async function updateService(
       });
     }
 
+    if (updates.renewal_interval_months !== undefined) {
+      const renewalMonths = Number(updates.renewal_interval_months);
+
+      if (!Number.isInteger(renewalMonths) || renewalMonths < 0) {
+        throw new Error("Invalid renewal interval.");
+      }
+
+      dbUpdates.renewal_interval_months = renewalMonths;
+    }
+
     if (updates.sac_code !== undefined || updates.sacCode !== undefined) {
       dbUpdates.sac_code =
         getServiceSacCode({
@@ -356,6 +403,8 @@ export async function updateService(
     if (updates.notes !== undefined) {
       dbUpdates.notes = updates.notes || null;
     }
+
+    dbUpdates.updated_at = new Date().toISOString();
 
     const { data, error } = await supabase
       .from("services")
@@ -393,7 +442,17 @@ export async function updateService(
         new_data: updatedService as unknown as Record<string, unknown>,
       });
     }
-
+    await notifyServiceEvent({
+      module: "services",
+      action:
+        existingService.status !== updatedService.status
+          ? "status_changed"
+          : "updated",
+      title: "Service Updated",
+      message: `Service updated: ${getServiceName(updatedService)}. Status: ${updatedService.status}`,
+      related_entity_type: "service",
+      related_entity_id: updatedService.id,
+    });
     return updatedService;
   } catch (error) {
     console.error("Unexpected update service error:", error);
@@ -439,7 +498,14 @@ export async function deleteService(id: string): Promise<boolean> {
         status: "Inactive",
       } as unknown as Record<string, unknown>,
     });
-
+    await notifyServiceEvent({
+      module: "services",
+      action: "archived",
+      title: "Service Archived",
+      message: `Service archived: ${getServiceName(existingService)}`,
+      related_entity_type: "service",
+      related_entity_id: existingService.id,
+    });
     return true;
   } catch (error) {
     console.error("Unexpected archive service error:", error);
@@ -481,6 +547,10 @@ export function getServiceDefaultPrice(service: Service): number {
 
 export function getServiceBilling(service: Service): BillingType {
   return getServiceBillingType(service);
+}
+
+export function getServiceRenewalIntervalMonths(service: Service): number {
+  return getServiceRenewalInterval(service);
 }
 
 export function getServiceSAC(service: Service): string {

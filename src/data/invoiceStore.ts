@@ -6,6 +6,16 @@
 
 import { supabase } from "../lib/supabase";
 import { createActivityLog } from "./activityLogStore";
+import { queueNotificationEvent } from "./notificationEventStore";
+async function notifyInvoiceEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Invoice notification could not be queued:", error);
+  }
+}
 
 /* =========================================================
    TYPES
@@ -1160,7 +1170,14 @@ export async function createInvoice(
     description: `Created invoice "${invoice.invoiceNumber}" for "${invoice.clientName}"`,
     new_data: invoice as unknown as Record<string, unknown>,
   });
-
+  await notifyInvoiceEvent({
+    module: "invoices",
+    action: "created",
+    title: "New Invoice Created",
+    message: `Invoice ${invoice.invoiceNumber} created for ${invoice.clientName}. Amount: ₹${invoice.grandTotal}`,
+    related_entity_type: "invoice",
+    related_entity_id: invoice.id,
+  });
   return invoice;
 }
 
@@ -1341,7 +1358,17 @@ export async function updateInvoice(
       new_data: newData,
     });
   }
-
+  await notifyInvoiceEvent({
+    module: "invoices",
+    action: existing.status !== updated.status ? "status_changed" : "updated",
+    title:
+      existing.status !== updated.status
+        ? "Invoice Status Changed"
+        : "Invoice Updated",
+    message: `Invoice ${updated.invoiceNumber} updated. Status: ${existing.status} → ${updated.status}. Client: ${updated.clientName}`,
+    related_entity_type: "invoice",
+    related_entity_id: updated.id,
+  });
   return updated;
 }
 
@@ -1387,7 +1414,14 @@ export async function deleteInvoice(invoiceId: string): Promise<boolean> {
       new_data: updated as unknown as Record<string, unknown>,
     });
   }
-
+  await notifyInvoiceEvent({
+    module: "invoices",
+    action: "archived",
+    title: "Invoice Cancelled",
+    message: `Invoice ${existing.invoiceNumber} cancelled for ${existing.clientName}.`,
+    related_entity_type: "invoice",
+    related_entity_id: existing.id,
+  });
   return true;
 }
 
@@ -1426,6 +1460,195 @@ export async function duplicateInvoice(
     tax: invoice.tax,
     notes: invoice.notes,
   });
+}
+
+/* =========================================================
+   AUTO RENEWAL
+   Runs only when an invoice linked to a renewal becomes fully paid.
+   The next renewal is linked to both its source renewal and
+   the payment that completed the invoice.
+========================================================= */
+
+type RenewalAutoRow = {
+  id: number;
+  client_id: number;
+  service_id: number | null;
+  service_name: string | null;
+  renewal_date: string;
+  amount: number;
+  status: string;
+  priority: string;
+  reminder_date: string | null;
+  reminder_sent: boolean;
+  assigned_to_id: number | null;
+  notes: string | null;
+  created_by: string | null;
+  payment_status: string;
+  reminder_days: number;
+  is_archived: boolean;
+};
+
+function addMonthsToDate(dateValue: string, months: number): string {
+  const [year, month, day] = dateValue.split("-").map(Number);
+  const targetMonthIndex = month - 1 + months;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const normalizedMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDay = new Date(
+    Date.UTC(targetYear, normalizedMonth + 1, 0),
+  ).getUTCDate();
+  const targetDay = Math.min(day, lastDay);
+
+  return [
+    targetYear,
+    String(normalizedMonth + 1).padStart(2, "0"),
+    String(targetDay).padStart(2, "0"),
+  ].join("-");
+}
+
+function subtractDaysFromDate(dateValue: string, days: number): string {
+  const date = new Date(`${dateValue}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - Math.max(0, days));
+  return date.toISOString().slice(0, 10);
+}
+
+async function completeRenewalAndCreateNext(
+  invoice: Invoice,
+  paymentDbId: number,
+): Promise<void> {
+  const renewalDbId = getRelatedDatabaseId(invoice.renewalId);
+
+  // Only invoices explicitly linked to an existing renewal participate.
+  if (!renewalDbId) return;
+
+  const { data: renewalData, error: renewalFetchError } = await supabase
+    .from("renewals")
+    .select("*")
+    .eq("id", renewalDbId)
+    .maybeSingle();
+
+  if (renewalFetchError) {
+    throw new Error(
+      `Could not load source renewal: ${renewalFetchError.message}`,
+    );
+  }
+
+  if (!renewalData) {
+    throw new Error(`Source renewal ${renewalDbId} was not found.`);
+  }
+
+  const renewal = renewalData as RenewalAutoRow;
+
+  // Mark the current renewal completed after full invoice payment.
+  const completedAt = new Date().toISOString();
+  const { error: completeError } = await supabase
+    .from("renewals")
+    .update({
+      status: "Completed",
+      payment_status: "Paid",
+      completed_at: completedAt,
+      updated_at: completedAt,
+    })
+    .eq("id", renewalDbId);
+
+  if (completeError) {
+    throw new Error(
+      `Invoice is paid, but renewal could not be completed: ${completeError.message}`,
+    );
+  }
+
+  if (!renewal.service_id) {
+    console.warn(
+      `Renewal ${renewalDbId} completed, but no service_id is linked. Next renewal was not generated.`,
+    );
+    return;
+  }
+
+  const { data: service, error: serviceError } = await supabase
+    .from("services")
+    .select("id, name, renewal_interval_months")
+    .eq("id", renewal.service_id)
+    .maybeSingle();
+
+  if (serviceError) {
+    throw new Error(
+      `Could not load service renewal interval: ${serviceError.message}`,
+    );
+  }
+
+  const intervalMonths = Math.floor(
+    normalizeNumber(service?.renewal_interval_months),
+  );
+
+  // Zero means this service does not renew automatically.
+  if (!service || intervalMonths <= 0) return;
+
+  if (!isValidDate(renewal.renewal_date)) {
+    throw new Error(`Renewal ${renewalDbId} has an invalid renewal_date.`);
+  }
+
+  // One child renewal per source renewal prevents repeated generation.
+  const { data: existingNext, error: duplicateCheckError } = await supabase
+    .from("renewals")
+    .select("id")
+    .eq("auto_generated_from_renewal_id", renewalDbId)
+    .limit(1)
+    .maybeSingle();
+
+  if (duplicateCheckError) {
+    throw new Error(
+      `Could not check for duplicate next renewal: ${duplicateCheckError.message}`,
+    );
+  }
+
+  if (existingNext) return;
+
+  const nextRenewalDate = addMonthsToDate(renewal.renewal_date, intervalMonths);
+  const reminderDays = Math.max(
+    0,
+    Math.floor(normalizeNumber(renewal.reminder_days)),
+  );
+  const nextReminderDate = subtractDaysFromDate(nextRenewalDate, reminderDays);
+
+  const nextRenewalPayload = {
+    client_id: renewal.client_id,
+    service_id: renewal.service_id,
+    service_name: renewal.service_name || service.name,
+    renewal_date: nextRenewalDate,
+    amount: normalizeNumber(renewal.amount),
+    status: "Active",
+    priority: renewal.priority || "Medium",
+    reminder_date: nextReminderDate,
+    reminder_sent: false,
+    assigned_to_id: renewal.assigned_to_id,
+    notes: `Automatically generated after completion of renewal REN-${String(renewalDbId).padStart(3, "0")}.`,
+    created_by: renewal.created_by,
+    payment_status: "Pending",
+    reminder_days: reminderDays,
+    is_archived: false,
+    auto_generated_from_renewal_id: renewalDbId,
+    auto_generated_from_payment_id: paymentDbId,
+  };
+
+  const { error: insertNextError } = await supabase
+    .from("renewals")
+    .insert(nextRenewalPayload);
+
+  if (insertNextError) {
+    // A concurrent/retried call may hit a database uniqueness rule.
+    // Recheck before reporting a genuine failure.
+    const { data: retryCheck } = await supabase
+      .from("renewals")
+      .select("id")
+      .eq("auto_generated_from_renewal_id", renewalDbId)
+      .limit(1)
+      .maybeSingle();
+
+    if (!retryCheck) {
+      throw new Error(
+        `Renewal completed, but next renewal could not be created: ${insertNextError.message}`,
+      );
+    }
+  }
 }
 
 /* =========================================================
@@ -1540,6 +1763,17 @@ export async function addInvoicePayment(
 
   const updated = await getInvoiceByIdFromSupabase(invoiceId);
 
+  // Auto Renewal runs only after cumulative active payments cover
+  // the complete invoice total. Partial payments never generate renewals.
+  if (newStatus === "Paid" && updated?.status === "Paid") {
+    try {
+      await completeRenewalAndCreateNext(updated, Number(data.id));
+    } catch (renewalError) {
+      console.error("Auto Renewal integration failed:", renewalError);
+      throw renewalError;
+    }
+  }
+
   if (updated) {
     void createActivityLog({
       action: "PAYMENT_ADDED",
@@ -1564,8 +1798,128 @@ export async function addInvoicePayment(
       },
     });
   }
-
+  await notifyInvoiceEvent({
+    module: "payments",
+    action: "payment_received",
+    title: "Payment Received",
+    message: `Payment of ₹${paymentAmount.toLocaleString("en-IN")} received from ${updated?.clientName || invoice.clientName} for invoice ${invoice.invoiceNumber}. Mode: ${input.paymentMode}.`,
+    related_entity_type: "payment",
+    related_entity_id: data.id,
+  });
   return updated;
+}
+
+async function reverseAutoRenewalAfterPaymentCancellation(
+  invoice: Invoice,
+  cancelledAt: string,
+  reason: string,
+): Promise<void> {
+  const sourceRenewalDbId = getRelatedDatabaseId(invoice.renewalId);
+  if (!sourceRenewalDbId) return;
+
+  const { data: sourceRenewal, error: sourceError } = await supabase
+    .from("renewals")
+    .select("id, status, payment_status")
+    .eq("id", sourceRenewalDbId)
+    .maybeSingle();
+
+  if (sourceError) {
+    throw new Error(
+      `Payment was cancelled, but source renewal could not be checked: ${sourceError.message}`,
+    );
+  }
+
+  if (!sourceRenewal || sourceRenewal.status !== "Completed") return;
+
+  // Reverse the generated renewal whenever cancellation makes the source invoice unpaid.
+  const { data: generatedRenewal, error: generatedError } = await supabase
+    .from("renewals")
+    .select("id, notes")
+    .eq("auto_generated_from_renewal_id", sourceRenewalDbId)
+    .maybeSingle();
+
+  if (generatedError) {
+    throw new Error(
+      `Payment was cancelled, but generated renewal could not be checked: ${generatedError.message}`,
+    );
+  }
+
+  if (!generatedRenewal) return;
+
+  // Do not cancel a future renewal that already has a received payment.
+  const { data: childInvoices, error: childInvoicesError } = await supabase
+    .from("invoices")
+    .select("id")
+    .eq("renewal_id", generatedRenewal.id);
+
+  if (childInvoicesError) {
+    throw new Error(
+      `Payment was cancelled, but next renewal invoices could not be checked: ${childInvoicesError.message}`,
+    );
+  }
+
+  const childInvoiceIds = (childInvoices || []).map(
+    (row: { id: number }) => row.id,
+  );
+  if (childInvoiceIds.length > 0) {
+    const { data: childPayments, error: childPaymentsError } = await supabase
+      .from("payments")
+      .select("id")
+      .in("invoice_id", childInvoiceIds)
+      .eq("status", "Received")
+      .limit(1);
+
+    if (childPaymentsError) {
+      throw new Error(
+        `Payment was cancelled, but next renewal payments could not be checked: ${childPaymentsError.message}`,
+      );
+    }
+
+    if (childPayments && childPayments.length > 0) {
+      console.warn(
+        `Auto-generated renewal ${generatedRenewal.id} was not cancelled because it already has a received payment. Manual review is required.`,
+      );
+      return;
+    }
+  }
+
+  const updatedNotes = [
+    generatedRenewal.notes?.trim(),
+    `Cancelled automatically because the source renewal invoice is no longer fully paid after payment cancellation. Reason: ${reason}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const { error: childCancelError } = await supabase
+    .from("renewals")
+    .update({
+      status: "Cancelled",
+      notes: updatedNotes,
+      updated_at: cancelledAt,
+    })
+    .eq("id", generatedRenewal.id);
+
+  if (childCancelError) {
+    throw new Error(
+      `Payment was cancelled, but the generated renewal could not be cancelled: ${childCancelError.message}`,
+    );
+  }
+
+  const { error: sourceRestoreError } = await supabase
+    .from("renewals")
+    .update({
+      status: "Active",
+      payment_status: "Pending",
+      completed_at: null,
+      updated_at: cancelledAt,
+    })
+    .eq("id", sourceRenewalDbId);
+
+  if (sourceRestoreError) {
+    throw new Error(
+      `Next renewal was cancelled, but source renewal could not be reactivated: ${sourceRestoreError.message}`,
+    );
+  }
 }
 
 export async function cancelInvoicePayment(
@@ -1655,6 +2009,16 @@ export async function cancelInvoicePayment(
 
   const updated = await getInvoiceByIdFromSupabase(invoiceId);
 
+  // If cancelling this payment means the renewal invoice is no longer fully paid,
+  // cancel the unpaid auto-generated child renewal and reactivate its source.
+  if (newStatus !== "Paid") {
+    await reverseAutoRenewalAfterPaymentCancellation(
+      invoice,
+      cancelledAt,
+      reason,
+    );
+  }
+
   if (updated) {
     void createActivityLog({
       action: "PAYMENT_CANCELLED",
@@ -1688,7 +2052,14 @@ export async function cancelInvoicePayment(
       },
     });
   }
-
+  await notifyInvoiceEvent({
+    module: "payments",
+    action: "payment_updated",
+    title: "Payment Cancelled",
+    message: `Payment of ₹${payment.amountPaid.toLocaleString("en-IN")} for invoice ${invoice.invoiceNumber} was cancelled. Reason: ${reason}.`,
+    related_entity_type: "payment",
+    related_entity_id: paymentId,
+  });
   return updated;
 }
 

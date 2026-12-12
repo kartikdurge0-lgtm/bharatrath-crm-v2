@@ -2,6 +2,8 @@ import { supabase } from "../lib/supabase";
 
 import { createActivityLog } from "./activityLogStore";
 
+import { queueNotificationEvent } from "./notificationEventStore";
+
 /* =========================================================
 
    LEAD TYPES
@@ -274,7 +276,15 @@ function databaseSalesPersonId(displayId: string): number | null {
 
   return Number.isFinite(id) ? id : null;
 }
-
+async function notifyLeadEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Lead notification could not be queued:", error);
+  }
+}
 /* =========================================================
 
    CLIENT CONVERSION HELPERS
@@ -873,6 +883,15 @@ export async function addLead(lead: Lead): Promise<Lead> {
     },
   });
 
+  await notifyLeadEvent({
+    module: "leads",
+    action: "created",
+    title: "New Lead Created",
+    message: `New lead created: ${createdLead.companyName || "Lead"}`,
+    related_entity_type: "lead",
+    related_entity_id: createdLead.id,
+  });
+
   return createdLead;
 }
 
@@ -1365,7 +1384,19 @@ export async function updateLead(
       lostReason: updatedLead.lostReason,
     },
   });
+  const leadStatusChanged =
+    updates.status !== undefined && updates.status !== existingLead.status;
 
+  await notifyLeadEvent({
+    module: "leads",
+    action: leadStatusChanged ? "status_changed" : "updated",
+    title: leadStatusChanged ? "Lead Status Changed" : "Lead Updated",
+    message: leadStatusChanged
+      ? `Lead ${updatedLead.companyName}: ${existingLead.status} → ${updatedLead.status}`
+      : `Lead updated: ${updatedLead.companyName}`,
+    related_entity_type: "lead",
+    related_entity_id: updatedLead.id,
+  });
   return updatedLead;
 }
 
@@ -1596,7 +1627,14 @@ export async function deleteLead(id: string): Promise<boolean> {
   } catch (activityError) {
     console.warn("Lead archived, but activity log failed:", activityError);
   }
-
+  await notifyLeadEvent({
+    module: "leads",
+    action: "archived",
+    title: "Lead Archived",
+    message: `Lead archived: ${archivedLead.companyName}`,
+    related_entity_type: "lead",
+    related_entity_id: archivedLead.id,
+  });
   return true;
 }
 
@@ -1680,7 +1718,14 @@ export async function restoreLead(id: string): Promise<boolean> {
   } catch (activityError) {
     console.warn("Lead restored, but activity log failed:", activityError);
   }
-
+  await notifyLeadEvent({
+    module: "leads",
+    action: "restored",
+    title: "Lead Restored",
+    message: `Lead restored: ${restoredLead.companyName}`,
+    related_entity_type: "lead",
+    related_entity_id: restoredLead.id,
+  });
   return true;
 }
 

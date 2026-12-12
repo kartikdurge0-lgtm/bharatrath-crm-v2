@@ -489,6 +489,29 @@ export default function LeadDetails() {
         </div>
       </div>
 
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">Expected Value</p>
+          <p className="mt-1 text-lg font-bold text-slate-900">
+            ₹{Number(lead.expectedValue || 0).toLocaleString("en-IN")}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">Sales Person</p>
+          <p className="mt-1 break-words text-sm font-semibold text-slate-900">
+            {salesPerson?.name || lead.assignedTo || "—"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-medium text-slate-500">Next Follow-up</p>
+          <p className="mt-1 break-words text-sm font-semibold text-slate-900">
+            {lead.nextFollowUpDate
+              ? `${lead.nextFollowUpDate}${lead.nextFollowUpTime ? ` · ${lead.nextFollowUpTime}` : ""}`
+              : "Not scheduled"}
+          </p>
+        </div>
+      </section>
+
       {/* =================================================
           CONVERSION
       ================================================= */}
@@ -766,55 +789,101 @@ export default function LeadDetails() {
           </div>
         ) : (
           followUps.length > 0 && (
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-gray-200 text-xs text-gray-500">
-                    <th className="px-3 py-3">Date</th>
+            <>
+              <div className="mt-5 space-y-3 md:hidden">
+                {followUps.map((followUp) => (
+                  <article
+                    key={followUp.id}
+                    className="rounded-lg border border-gray-200 bg-gray-50 p-3"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-gray-500">Date & Time</p>
+                        <p className="mt-1 text-sm font-semibold text-gray-900">
+                          {followUp.followUpDate}
+                          {followUp.followUpTime
+                            ? ` · ${followUp.followUpTime}`
+                            : ""}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-gray-700">
+                        {followUp.status}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-xs text-gray-500">Purpose</p>
+                    <p className="mt-1 break-words text-sm text-gray-800">
+                      {followUp.purpose || "-"}
+                    </p>
+                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-200 pt-3">
+                      <p className="min-w-0 break-words text-xs text-gray-600">
+                        Assigned to: {followUp.assignedTo || "-"}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/follow-ups/${followUp.id}`)}
+                        className="shrink-0 text-sm font-medium text-green-700 hover:underline"
+                      >
+                        View
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="mt-5 hidden overflow-x-auto rounded-lg border border-gray-100 md:block">
+                <table className="w-full text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-xs text-gray-500">
+                      <th className="px-3 py-3">Date</th>
 
-                    <th className="px-3 py-3">Purpose</th>
+                      <th className="px-3 py-3">Purpose</th>
 
-                    <th className="px-3 py-3">Assigned To</th>
+                      <th className="px-3 py-3">Assigned To</th>
 
-                    <th className="px-3 py-3">Status</th>
+                      <th className="px-3 py-3">Status</th>
 
-                    <th className="px-3 py-3">Action</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {followUps.map((followUp) => (
-                    <tr key={followUp.id} className="border-b border-gray-100">
-                      <td className="px-3 py-3">
-                        {followUp.followUpDate}
-
-                        {followUp.followUpTime
-                          ? ` ${followUp.followUpTime}`
-                          : ""}
-                      </td>
-
-                      <td className="px-3 py-3">{followUp.purpose || "-"}</td>
-
-                      <td className="px-3 py-3">
-                        {followUp.assignedTo || "-"}
-                      </td>
-
-                      <td className="px-3 py-3">{followUp.status}</td>
-
-                      <td className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/follow-ups/${followUp.id}`)}
-                          className="text-green-600 hover:underline"
-                        >
-                          View
-                        </button>
-                      </td>
+                      <th className="px-3 py-3">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+
+                  <tbody>
+                    {followUps.map((followUp) => (
+                      <tr
+                        key={followUp.id}
+                        className="border-b border-gray-100"
+                      >
+                        <td className="px-3 py-3">
+                          {followUp.followUpDate}
+
+                          {followUp.followUpTime
+                            ? ` ${followUp.followUpTime}`
+                            : ""}
+                        </td>
+
+                        <td className="px-3 py-3">{followUp.purpose || "-"}</td>
+
+                        <td className="px-3 py-3">
+                          {followUp.assignedTo || "-"}
+                        </td>
+
+                        <td className="px-3 py-3">{followUp.status}</td>
+
+                        <td className="px-3 py-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/follow-ups/${followUp.id}`)
+                            }
+                            className="text-green-600 hover:underline"
+                          >
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )
         )}
       </section>

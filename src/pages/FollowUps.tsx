@@ -578,6 +578,12 @@ export default function FollowUps() {
   }
 
   async function handleArchive(id: string) {
+    const confirmed = window.confirm(
+      `Are you sure you want to archive follow-up ${id}? It will be moved to Archived Records.`,
+    );
+
+    if (!confirmed) return;
+
     try {
       const success = await deleteFollowUp(id);
 

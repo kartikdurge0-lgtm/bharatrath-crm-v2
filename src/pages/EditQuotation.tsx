@@ -11,6 +11,7 @@ import {
 
 import { getServices } from "../data/serviceStore";
 import { getClients } from "../data/clientStore";
+import { getLeads, type Lead } from "../data/leadStore";
 import SearchableClientSelect from "../components/SearchableClientSelect";
 
 type AnyRecord = Record<string, any>;
@@ -153,6 +154,9 @@ export default function EditQuotation() {
 
   const [clients, setClients] = useState<AnyRecord[]>([]);
 
+  const [leads, setLeads] = useState<Lead[]>([]);
+  const [leadId, setLeadId] = useState("");
+
   const [services, setServices] = useState<AnyRecord[]>([]);
 
   const [clientId, setClientId] = useState("");
@@ -211,6 +215,7 @@ export default function EditQuotation() {
         setQuotation(data);
 
         setClientId(text(data.clientId ?? ""));
+        setLeadId(text(data.leadId ?? ""));
 
         /*
           IMPORTANT:
@@ -272,13 +277,17 @@ export default function EditQuotation() {
     const loadData = async () => {
       try {
         const loadedClients = getClients() || [];
-        const loadedServices = await getServices();
+        const [loadedLeads, loadedServices] = await Promise.all([
+          getLeads(),
+          getServices(),
+        ]);
 
         if (!mounted) {
           return;
         }
 
         setClients(loadedClients as AnyRecord[]);
+        setLeads(loadedLeads || []);
         setServices(loadedServices as AnyRecord[]);
       } catch (error) {
         console.error("Failed to load clients/services:", error);
@@ -549,8 +558,8 @@ export default function EditQuotation() {
       return;
     }
 
-    if (!clientId) {
-      setError("Please select a client.");
+    if (!clientId && !leadId) {
+      setError("Please select a client or a related lead.");
       return;
     }
 
@@ -590,9 +599,11 @@ export default function EditQuotation() {
     const immutableQuotationNumber = quotation.quotationNumber;
 
     const updatedQuotation: Partial<Quotation> = {
-      clientId,
+      clientId: clientId || undefined,
 
       clientName,
+
+      leadId: leadId || undefined,
 
       quotationNumber: immutableQuotationNumber,
 
@@ -737,6 +748,42 @@ export default function EditQuotation() {
               onChange={setClientId}
               placeholder="Select Client"
             />
+            <p className="mt-1 text-xs text-gray-500">
+              Select a client, a related lead, or both.
+            </p>
+          </div>
+
+          {/* RELATED LEAD */}
+          <div className="min-w-0 md:col-span-2">
+            <label className="mb-2 block text-sm font-medium text-gray-900">
+              Related Lead
+            </label>
+
+            <select
+              value={leadId}
+              onChange={(event) => setLeadId(event.target.value)}
+              className="w-full min-w-0 rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
+            >
+              <option value="">No Lead / Direct Client</option>
+
+              {leadId && !leads.some((lead) => text(lead.id) === leadId) && (
+                <option value={leadId}>
+                  Previously linked Lead ({leadId})
+                </option>
+              )}
+
+              {leads.map((lead) => (
+                <option key={text(lead.id)} value={text(lead.id)}>
+                  {text(lead.id)} —{" "}
+                  {text(
+                    lead.companyName ??
+                      (lead as AnyRecord).company_name ??
+                      (lead as AnyRecord).name ??
+                      "Unnamed Lead",
+                  )}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* QUOTATION NUMBER */}

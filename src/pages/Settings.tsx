@@ -23,6 +23,8 @@ import { playSound, speak } from "../audio/soundManager";
 
 import { downloadCrmBackup } from "../data/backupStore";
 
+import NotificationCenter from "./NotificationCenter";
+
 type SettingsSection =
   | "business"
   | "team"
@@ -34,7 +36,8 @@ type SettingsSection =
   | "preferences"
   | "data"
   | "activity"
-  | "archived";
+  | "archived"
+  | "notificationCenter";
 
 type BusinessSettings = {
   businessName: string;
@@ -731,6 +734,12 @@ export default function Settings() {
       label: "Data & Backup",
       icon: "💾",
       description: "Data export and backup tools",
+    },
+    {
+      key: "notificationCenter",
+      label: "Notifications",
+      icon: "📢",
+      description: "Email, WhatsApp and delivery history",
     },
   ];
 
@@ -1742,6 +1751,12 @@ export default function Settings() {
               </div>
             </div>
           )}
+          {/* NOTIFICATION CENTER */}
+
+          {activeSection === "notificationCenter" && isAdministrator && (
+            <NotificationCenter />
+          )}
+
           {/* ARCHIVED RECORDS */}
 
           {activeSection === "archived" && <ArchivedRecords />}

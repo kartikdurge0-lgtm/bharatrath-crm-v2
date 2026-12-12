@@ -22,9 +22,9 @@ export default function AuthCallback() {
       console.warn("[CRM Audio] Greeting chime failed:", err);
     });
 
-    speak(`${greeting}. Welcome to भारत रथ CRM.`, {
-      rate: 0.9,
-      pitch: 1.05,
+    speak(`${greeting}. Login successful.`, {
+      rate: 0.88,
+      pitch: 1.1,
       volume: 0.9,
     });
   };

@@ -127,6 +127,10 @@ export default function AddFollowUp() {
 
   const [saving, setSaving] = useState(false);
 
+  const [relatedSearch, setRelatedSearch] = useState("");
+
+  const [relatedDropdownOpen, setRelatedDropdownOpen] = useState(false);
+
   /* =======================================================
      LOAD LEADS
   ======================================================= */
@@ -328,6 +332,20 @@ export default function AddFollowUp() {
     });
   }, [form.relatedType, leads, clients, quotations, renewals]);
 
+  const filteredRelatedRecords = useMemo(() => {
+    const query = relatedSearch.trim().toLowerCase();
+
+    if (!query) {
+      return relatedRecords;
+    }
+
+    return relatedRecords.filter((record) =>
+      [record.name, record.id, record.contactPerson, record.phone]
+        .filter(Boolean)
+        .some((value) => value.toLowerCase().includes(query)),
+    );
+  }, [relatedRecords, relatedSearch]);
+
   /* =======================================================
      DEFAULT ASSIGNED TEAM MEMBER
      
@@ -446,6 +464,9 @@ export default function AddFollowUp() {
 
       phone: "",
     }));
+
+    setRelatedSearch("");
+    setRelatedDropdownOpen(false);
   }
 
   /* =======================================================
@@ -693,21 +714,106 @@ export default function AddFollowUp() {
                 Select {form.relatedType} *
               </label>
 
-              <select
-                value={form.relatedId}
-                onChange={(event) =>
-                  handleRelatedRecordChange(event.target.value)
-                }
-                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              >
-                <option value="">Select {form.relatedType}</option>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRelatedDropdownOpen((previous) => !previous)
+                  }
+                  aria-haspopup="listbox"
+                  aria-expanded={relatedDropdownOpen}
+                  className="flex w-full items-center justify-between rounded-lg border border-gray-300 bg-white px-4 py-3 text-left outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                >
+                  <span
+                    className={
+                      form.relatedId ? "text-gray-900" : "text-gray-400"
+                    }
+                  >
+                    {relatedRecords.find(
+                      (record) => record.id === form.relatedId,
+                    )
+                      ? `${relatedRecords.find((record) => record.id === form.relatedId)?.name} — ${form.relatedId}`
+                      : `Select ${form.relatedType}`}
+                  </span>
+                  <svg
+                    className={`h-5 w-5 shrink-0 text-gray-500 transition-transform ${
+                      relatedDropdownOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M5.22 7.22a.75.75 0 011.06 0L10 10.94l3.72-3.72a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.22 8.28a.75.75 0 010-1.06z"
+                      clipRule="evenodd"
+                    />
+                  </svg>
+                </button>
 
-                {relatedRecords.map((record) => (
-                  <option key={record.id} value={record.id}>
-                    {record.name} — {record.id}
-                  </option>
-                ))}
-              </select>
+                {relatedDropdownOpen && (
+                  <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
+                    <div className="border-b border-gray-200 p-2">
+                      <input
+                        type="search"
+                        autoFocus
+                        value={relatedSearch}
+                        onChange={(event) =>
+                          setRelatedSearch(event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") {
+                            setRelatedDropdownOpen(false);
+                          }
+                        }}
+                        placeholder={`Search ${form.relatedType.toLowerCase()} name or ID...`}
+                        aria-label={`Search ${form.relatedType} by name or ID`}
+                        className="w-full rounded-md border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      />
+                      <p className="mt-1 px-1 text-xs text-gray-500">
+                        {filteredRelatedRecords.length} of{" "}
+                        {relatedRecords.length} {form.relatedType.toLowerCase()}{" "}
+                        records
+                      </p>
+                    </div>
+
+                    <div
+                      className="max-h-60 overflow-y-auto py-1"
+                      role="listbox"
+                    >
+                      {filteredRelatedRecords.length > 0 ? (
+                        filteredRelatedRecords.map((record) => (
+                          <button
+                            key={record.id}
+                            type="button"
+                            role="option"
+                            aria-selected={form.relatedId === record.id}
+                            onClick={() => {
+                              handleRelatedRecordChange(record.id);
+                              setRelatedDropdownOpen(false);
+                              setRelatedSearch("");
+                            }}
+                            className={`w-full px-4 py-2.5 text-left text-sm hover:bg-blue-50 ${
+                              form.relatedId === record.id
+                                ? "bg-blue-50 font-medium text-blue-700"
+                                : "text-gray-800"
+                            }`}
+                          >
+                            <span className="block">{record.name}</span>
+                            <span className="mt-0.5 block text-xs text-gray-500">
+                              {record.id}
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="px-4 py-5 text-center text-sm text-gray-500">
+                          No matching {form.relatedType.toLowerCase()} found.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </section>

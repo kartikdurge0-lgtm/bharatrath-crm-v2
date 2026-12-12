@@ -132,37 +132,44 @@ function getPreferredVoice(text: string): SpeechSynthesisVoice | undefined {
   }
 
   const voices = window.speechSynthesis.getVoices();
-
-  // Select a voice according to the script/language of the text.
   const containsHindi = /[\u0900-\u097F]/.test(text);
 
-  const preferredNames = [
-    "female",
-    "woman",
+  const femaleNames = [
+    "heera",
     "swara",
     "neerja",
-    "heera",
     "priya",
     "veena",
     "lekha",
+    "female",
+    "woman",
   ];
 
-  const matchingVoices = voices.filter((voice) =>
-    containsHindi ? /^hi(-|_)/i.test(voice.lang) : /^en-in$/i.test(voice.lang),
+  const languageVoices = voices.filter((voice) =>
+    containsHindi ? /^hi(-|_)/i.test(voice.lang) : /^en(-|_)/i.test(voice.lang),
   );
 
-  return (
-    matchingVoices.find((voice) =>
-      preferredNames.some((name) => voice.name.toLowerCase().includes(name)),
-    ) ??
-    matchingVoices[0] ??
-    voices.find((voice) =>
-      containsHindi
-        ? voice.lang.toLowerCase().startsWith("hi")
-        : voice.lang.toLowerCase().startsWith("en"),
-    ) ??
-    voices[0]
+  const indianVoices = languageVoices.filter((voice) =>
+    containsHindi
+      ? /^hi(-IN|_IN)?$/i.test(voice.lang)
+      : /^en(-IN|_IN)$/i.test(voice.lang),
   );
+
+  const preferredVoices = indianVoices.length ? indianVoices : languageVoices;
+
+  const femaleVoice = preferredVoices.find((voice) =>
+    femaleNames.some((name) => voice.name.toLowerCase().includes(name)),
+  );
+
+  const selectedVoice = femaleVoice || preferredVoices[0] || voices[0];
+
+  console.info("[CRM Speech] Selected voice:", {
+    name: selectedVoice?.name,
+    language: selectedVoice?.lang,
+    femaleMatch: femaleVoice ? true : false,
+  });
+
+  return selectedVoice;
 }
 
 function removePendingVoiceListener(): void {

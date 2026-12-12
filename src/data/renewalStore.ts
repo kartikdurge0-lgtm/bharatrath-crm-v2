@@ -1,6 +1,15 @@
 import { createActivityLog } from "./activityLogStore";
 import { supabase } from "../lib/supabase";
-
+import { queueNotificationEvent } from "./notificationEventStore";
+async function notifyRenewalEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Renewal notification could not be queued:", error);
+  }
+}
 /* =========================================================
    RENEWAL TYPES
 ========================================================= */
@@ -792,7 +801,14 @@ export async function addRenewalToSupabase(renewal: Renewal): Promise<Renewal> {
     description: `Created renewal for "${created.clientName}" - ${created.service}`,
     new_data: created as unknown as Record<string, unknown>,
   });
-
+  await notifyRenewalEvent({
+    module: "renewals",
+    action: "created",
+    title: "New Renewal Created",
+    message: `New renewal created: ${created.clientName} - ${created.service}`,
+    related_entity_type: "renewal",
+    related_entity_id: created.id,
+  });
   return created;
 }
 
@@ -882,7 +898,19 @@ export async function updateRenewalInSupabase(
       new_data: newData,
     });
   }
-
+  await notifyRenewalEvent({
+    module: "renewals",
+    action:
+      existing.status !== updated.status
+        ? "status_changed"
+        : existing.paymentStatus !== updated.paymentStatus
+          ? "payment_updated"
+          : "updated",
+    title: "Renewal Updated",
+    message: `Renewal updated: ${updated.clientName} - ${updated.service}. Status: ${updated.status}, Payment: ${updated.paymentStatus}`,
+    related_entity_type: "renewal",
+    related_entity_id: updated.id,
+  });
   return updated;
 }
 
@@ -947,7 +975,14 @@ export async function archiveRenewal(id: string): Promise<boolean> {
       archivedAt: now,
     } as unknown as Record<string, unknown>,
   });
-
+  await notifyRenewalEvent({
+    module: "renewals",
+    action: "archived",
+    title: "Renewal Archived",
+    message: `Renewal archived: ${existing.clientName} - ${existing.service}`,
+    related_entity_type: "renewal",
+    related_entity_id: existing.id,
+  });
   return true;
 }
 
@@ -1001,7 +1036,14 @@ export async function restoreRenewal(id: string): Promise<Renewal | null> {
     old_data: existing as unknown as Record<string, unknown>,
     new_data: restored as unknown as Record<string, unknown>,
   });
-
+  await notifyRenewalEvent({
+    module: "renewals",
+    action: "restored",
+    title: "Renewal Restored",
+    message: `Renewal restored: ${restored.clientName} - ${restored.service}`,
+    related_entity_type: "renewal",
+    related_entity_id: restored.id,
+  });
   return restored;
 }
 

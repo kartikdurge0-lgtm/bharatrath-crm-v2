@@ -48,6 +48,18 @@ import { supabase } from "../lib/supabase";
 
 import { createActivityLog } from "./activityLogStore";
 
+import { queueNotificationEvent } from "./notificationEventStore";
+
+async function notifyQuotationEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Quotation notification could not be queued:", error);
+  }
+}
+
 /* =========================================================
 
    TYPES
@@ -1209,7 +1221,14 @@ export async function addQuotation(quotation: Quotation): Promise<Quotation> {
 
     new_data: createdQuotation as unknown as Record<string, unknown>,
   });
-
+  await notifyQuotationEvent({
+    module: "quotations",
+    action: "created",
+    title: "New Quotation Created",
+    message: `New quotation ${createdQuotation.quotationNumber} created for ${createdQuotation.clientName || "Lead"}. Amount: ₹${createdQuotation.grandTotal}`,
+    related_entity_type: "quotation",
+    related_entity_id: createdQuotation.id,
+  });
   return createdQuotation;
 }
 
@@ -1352,7 +1371,20 @@ export async function updateQuotation(
       new_data: newData,
     });
   }
-
+  await notifyQuotationEvent({
+    module: "quotations",
+    action:
+      existing.status !== updatedQuotation.status
+        ? "status_changed"
+        : "updated",
+    title:
+      existing.status !== updatedQuotation.status
+        ? "Quotation Status Changed"
+        : "Quotation Updated",
+    message: `Quotation ${updatedQuotation.quotationNumber} updated. Status: ${existing.status} → ${updatedQuotation.status}. Client: ${updatedQuotation.clientName}`,
+    related_entity_type: "quotation",
+    related_entity_id: updatedQuotation.id,
+  });
   return updatedQuotation;
 }
 
@@ -1417,7 +1449,14 @@ export async function deleteQuotation(id: string): Promise<boolean> {
       archivedAt: now,
     } as unknown as Record<string, unknown>,
   });
-
+  await notifyQuotationEvent({
+    module: "quotations",
+    action: "archived",
+    title: "Quotation Archived",
+    message: `Quotation ${quotation.quotationNumber} archived for ${quotation.clientName || "Lead"}.`,
+    related_entity_type: "quotation",
+    related_entity_id: quotation.id,
+  });
   return true;
 }
 
@@ -1487,7 +1526,14 @@ export async function restoreQuotation(id: string): Promise<Quotation | null> {
 
     new_data: restoredQuotation as unknown as Record<string, unknown>,
   });
-
+  await notifyQuotationEvent({
+    module: "quotations",
+    action: "restored",
+    title: "Quotation Restored",
+    message: `Quotation ${restoredQuotation.quotationNumber} restored for ${restoredQuotation.clientName || "Lead"}.`,
+    related_entity_type: "quotation",
+    related_entity_id: restoredQuotation.id,
+  });
   return restoredQuotation;
 }
 

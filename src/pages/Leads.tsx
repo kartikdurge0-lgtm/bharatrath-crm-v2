@@ -21,7 +21,7 @@ export default function Leads() {
   const navigate = useNavigate();
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
-  const [viewMode] = useState<"active" | "archived">("active");
+  const [viewMode, setViewMode] = useState<"active" | "archived">("active");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [priorityFilter, setPriorityFilter] = useState("All");
@@ -197,6 +197,7 @@ export default function Leads() {
       );
       return;
     }
+
     try {
       await updateLeadStatus(lead.id, status);
       await refresh();
@@ -259,7 +260,7 @@ export default function Leads() {
     const convertedClient = getConvertedClient(lead);
     const isConverted = Boolean(lead.convertedClientId);
     return (
-      <div className="flex flex-wrap gap-2">
+      <div className="inline-flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
         <button
           type="button"
           onClick={() => navigate(`/leads/${lead.id}`)}
@@ -351,18 +352,33 @@ export default function Leads() {
         <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
           <button
             type="button"
-            onClick={() => navigate("/add-lead")}
-            className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700"
+            onClick={() =>
+              setViewMode((current) =>
+                current === "active" ? "archived" : "active",
+              )
+            }
+            className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            + Add Lead
+            {viewMode === "active" ? "Archived Leads" : "← Active Leads"}
           </button>
-          <button
-            type="button"
-            onClick={() => setShowBulkUpload(true)}
-            className="w-full rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 hover:bg-green-100"
-          >
-            ↑ Upload Leads
-          </button>
+          {viewMode === "active" && (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate("/add-lead")}
+                className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700"
+              >
+                + Add Lead
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBulkUpload(true)}
+                className="w-full rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 hover:bg-green-100 sm:col-span-2"
+              >
+                ↑ Upload Leads
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -630,7 +646,9 @@ export default function Leads() {
                 <th className="px-4 py-3">Value</th>
                 <th className="px-4 py-3">Priority</th>
                 <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Action</th>
+                <th className="min-w-[300px] whitespace-nowrap px-4 py-3 text-right">
+                  Action
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -743,8 +761,8 @@ export default function Leads() {
                           <option value="Lost">Lost</option>
                         </select>
                       </td>
-                      <td className="px-4 py-4 text-right">
-                        <div className="flex min-w-[190px] flex-wrap justify-end gap-2">
+                      <td className="whitespace-nowrap px-4 py-4 text-right">
+                        <div className="inline-flex min-w-[300px] flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
                           {renderActions(lead)}
                         </div>
                       </td>

@@ -2,6 +2,18 @@ import { createActivityLog } from "./activityLogStore";
 
 import { supabase } from "../lib/supabase";
 
+import { queueNotificationEvent } from "./notificationEventStore";
+
+async function notifyClientEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Client notification could not be queued:", error);
+  }
+}
+
 /* =========================================================
 
    CLIENT TYPE
@@ -1155,6 +1167,14 @@ export async function updateClient(updatedClient: Client): Promise<void> {
       archived: clientToSave.archived ?? false,
     },
   });
+  await notifyClientEvent({
+    module: "clients",
+    action: "updated",
+    title: "Client Updated",
+    message: `Client updated: ${clientToSave.company}`,
+    related_entity_type: "client",
+    related_entity_id: clientToSave.id,
+  });
 }
 
 /* =========================================================
@@ -1290,7 +1310,14 @@ export async function addClient(client: Client): Promise<number> {
       supabaseClientId: databaseId,
     },
   });
-
+  await notifyClientEvent({
+    module: "clients",
+    action: "created",
+    title: "New Client Created",
+    message: `New client created: ${newClient.company}`,
+    related_entity_type: "client",
+    related_entity_id: newClient.id,
+  });
   return databaseId;
 }
 
@@ -1342,6 +1369,14 @@ export async function archiveClient(id: string): Promise<void> {
     description: `Archived client "${existingClient.company}"`,
     old_data: { archived: false, status: existingClient.status },
     new_data: { archived: true, status: existingClient.status },
+  });
+  await notifyClientEvent({
+    module: "clients",
+    action: "archived",
+    title: "Client Archived",
+    message: `Client archived: ${existingClient.company}`,
+    related_entity_type: "client",
+    related_entity_id: existingClient.id,
   });
 }
 
@@ -1399,6 +1434,14 @@ export async function restoreClient(id: string): Promise<void> {
     description: `Restored client "${existingClient.company}"`,
     old_data: { archived: true },
     new_data: { archived: false },
+  });
+  await notifyClientEvent({
+    module: "clients",
+    action: "restored",
+    title: "Client Restored",
+    message: `Client restored: ${existingClient.company}`,
+    related_entity_type: "client",
+    related_entity_id: existingClient.id,
   });
 }
 

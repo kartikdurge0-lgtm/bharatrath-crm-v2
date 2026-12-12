@@ -2,6 +2,8 @@ import { supabase } from "../lib/supabase";
 
 import { getClientById } from "./clientStore";
 
+import { queueNotificationEvent } from "./notificationEventStore";
+
 /* =========================================================
 
    TYPES
@@ -213,7 +215,15 @@ async function logActivity({
     console.error("Follow-up activity log exception:", error);
   }
 }
-
+async function notifyFollowUpEvent(
+  event: Parameters<typeof queueNotificationEvent>[0],
+): Promise<void> {
+  try {
+    await queueNotificationEvent(event);
+  } catch (error) {
+    console.warn("Follow-up notification could not be queued:", error);
+  }
+}
 /* =========================================================
 
    ID HELPERS
@@ -1165,7 +1175,18 @@ export async function addFollowUp(
       status: createdFollowUp.status,
     },
   });
-
+  await notifyFollowUpEvent({
+    module: "followups",
+    action: "created",
+    title: "New Follow-up Created",
+    message: `Follow-up created for ${
+      createdFollowUp.clientName || createdFollowUp.relatedName || "record"
+    }. Purpose: ${createdFollowUp.purpose || "General"}. Date: ${
+      createdFollowUp.followUpDate
+    }. Priority: ${createdFollowUp.priority}.`,
+    related_entity_type: "follow_up",
+    related_entity_id: createdFollowUp.id,
+  });
   return createdFollowUp;
 }
 
@@ -1464,7 +1485,36 @@ async function updateFollowUpInternal(
       notes: updatedFollowUp.notes,
     },
   });
+  const notificationAction =
+    updates.isArchived === true
+      ? "archived"
+      : updates.isArchived === false
+        ? "restored"
+        : existing.status !== updatedFollowUp.status
+          ? updatedFollowUp.status === "Completed"
+            ? "completed"
+            : "status_changed"
+          : "updated";
 
+  const notificationTitle =
+    notificationAction === "archived"
+      ? "Follow-up Archived"
+      : notificationAction === "restored"
+        ? "Follow-up Restored"
+        : notificationAction === "completed"
+          ? "Follow-up Completed"
+          : notificationAction === "status_changed"
+            ? "Follow-up Reopened"
+            : "Follow-up Updated";
+
+  await notifyFollowUpEvent({
+    module: "followups",
+    action: notificationAction,
+    title: notificationTitle,
+    message: `${updatedFollowUp.clientName || updatedFollowUp.relatedName || "Follow-up"} — ${updatedFollowUp.purpose || "General"}. Status: ${existing.status} → ${updatedFollowUp.status}.`,
+    related_entity_type: "follow_up",
+    related_entity_id: updatedFollowUp.id,
+  });
   return updatedFollowUp;
 }
 

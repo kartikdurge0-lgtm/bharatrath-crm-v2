@@ -14,6 +14,7 @@ import {
 } from "../data/quotationStore";
 
 import Pagination from "../components/Pagination";
+import { useAuth } from "../contexts/AuthContext";
 
 /* =========================================================
    CONSTANTS
@@ -143,6 +144,10 @@ function sortLatestFirst(quotations: Quotation[]): Quotation[] {
 
 export default function Quotations() {
   const navigate = useNavigate();
+
+  const { role } = useAuth();
+
+  const canManageQuotations = role === "Administrator" || role === "Sales";
 
   /* =======================================================
      QUOTATIONS STATE
@@ -611,15 +616,17 @@ export default function Quotations() {
                         : "Add a quotation to see it here."}
                     </p>
 
-                    {!searchTerm.trim() && statusFilter === "All" && (
-                      <button
-                        type="button"
-                        onClick={() => navigate("/add-quotation")}
-                        className="mt-4 rounded-lg bg-[#16A34A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#15803D]"
-                      >
-                        + Add Quotation
-                      </button>
-                    )}
+                    {canManageQuotations &&
+                      !searchTerm.trim() &&
+                      statusFilter === "All" && (
+                        <button
+                          type="button"
+                          onClick={() => navigate("/add-quotation")}
+                          className="rounded-lg bg-[#16A34A] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition"
+                        >
+                          + Add Quotation
+                        </button>
+                      )}
                   </td>
                 </tr>
               ) : (

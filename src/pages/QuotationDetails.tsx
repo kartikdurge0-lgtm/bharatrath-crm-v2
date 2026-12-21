@@ -16,10 +16,14 @@ import {
 
 import { getLead, type Lead } from "../data/leadStore";
 import { getClientById } from "../data/clientStore";
+import { useAuth } from "../contexts/AuthContext";
 
 export default function QuotationDetails() {
   const navigate = useNavigate();
   const { quotationId } = useParams();
+  const { role } = useAuth();
+
+  const canManageQuotations = role === "Administrator" || role === "Sales";
 
   const [quotation, setQuotation] = useState<Quotation | null>(null);
   const [lead, setLead] = useState<Lead | null>(null);
@@ -377,13 +381,15 @@ export default function QuotationDetails() {
             ← Back
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate(`/quotations/${quotation.id}/edit`)}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Edit
-          </button>
+          {canManageQuotations && (
+            <button
+              type="button"
+              onClick={() => navigate(`/quotations/${quotation.id}/edit`)}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Edit
+            </button>
+          )}
 
           <button
             type="button"
@@ -510,33 +516,41 @@ export default function QuotationDetails() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {quotation.status === "Draft" && (
-              <button
-                type="button"
-                onClick={handleMarkSent}
-                className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                Mark as Sent
-              </button>
-            )}
-
-            {(quotation.status === "Draft" || quotation.status === "Sent") && (
+            {canManageQuotations && (
               <>
-                <button
-                  type="button"
-                  onClick={handleAccept}
-                  className="rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Accept Quotation
-                </button>
+                {quotation.status === "Draft" && (
+                  <button
+                    type="button"
+                    onClick={handleMarkSent}
+                    disabled={statusActionLoading}
+                    className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Mark as Sent
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={handleReject}
-                  className="rounded-lg border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Reject
-                </button>
+                {(quotation.status === "Draft" ||
+                  quotation.status === "Sent") && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleAccept}
+                      disabled={statusActionLoading}
+                      className="rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Accept Quotation
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleReject}
+                      disabled={statusActionLoading}
+                      className="rounded-lg border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Reject
+                    </button>
+                  </>
+                )}
               </>
             )}
 
@@ -951,13 +965,15 @@ export default function QuotationDetails() {
       ===================================================== */}
 
       <div className="flex justify-end gap-3 pb-10 print:hidden">
-        <button
-          type="button"
-          onClick={() => navigate(`/quotations/${quotation.id}/edit`)}
-          className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
-        >
-          Edit Quotation
-        </button>
+        {canManageQuotations && (
+          <button
+            type="button"
+            onClick={() => navigate(`/quotations/${quotation.id}/edit`)}
+            className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Edit Quotation
+          </button>
+        )}
 
         <button
           type="button"

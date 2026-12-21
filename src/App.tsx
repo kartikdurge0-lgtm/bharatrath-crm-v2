@@ -2,6 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import DashboardLayout from "./layouts/DashboardLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import RoleProtectedRoute from "./components/RoleProtectedRoute";
+import StaffExpenseProtectedRoute from "./components/StaffExpenseProtectedRoute";
+
+import { AuthProvider, type CRMRole } from "./contexts/AuthContext";
 
 // Authentication
 import Login from "./pages/Login";
@@ -66,166 +70,230 @@ import Reports from "./pages/Reports";
 // Settings
 import Settings from "./pages/Settings";
 
+// Team Hub
 import DailyStatus from "./pages/DailyStatus";
+
+// Staff Expenses
+import StaffExpenses from "./pages/StaffExpenses";
+
+const ALL_ROLES: CRMRole[] = [
+  "Administrator",
+  "Sales",
+  "Accounts",
+  "Operations",
+];
+
+const ADMIN_SALES: CRMRole[] = ["Administrator", "Sales"];
+
+const ADMIN_ACCOUNTS: CRMRole[] = ["Administrator", "Accounts"];
+
+const ADMIN_OPERATIONS: CRMRole[] = ["Administrator", "Operations"];
+
+const ADMIN_SALES_ACCOUNTS: CRMRole[] = ["Administrator", "Sales", "Accounts"];
+
+const ADMIN_ONLY: CRMRole[] = ["Administrator"];
 
 function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        {/* =================================================
-            AUTHENTICATION
-        ================================================= */}
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* PUBLIC AUTHENTICATION */}
 
-        <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<Login />} />
 
-        <Route path="/auth/callback" element={<AuthCallback />} />
+          <Route path="/auth/callback" element={<AuthCallback />} />
 
-        {/* =================================================
-            PROTECTED CRM
-        ================================================= */}
+          {/* AUTHENTICATED CRM */}
 
-        <Route element={<ProtectedRoute />}>
-          <Route element={<DashboardLayout />}>
-            {/* =================================================
-                DASHBOARD
-            ================================================= */}
+          <Route element={<ProtectedRoute />}>
+            <Route element={<DashboardLayout />}>
+              {/* DASHBOARD */}
 
-            <Route path="/" element={<Dashboard />} />
+              <Route path="/" element={<Dashboard />} />
 
-            <Route path="/daily-status" element={<DailyStatus />} />
+              {/* TEAM HUB */}
 
-            {/* =================================================
-                CLIENT MANAGEMENT
-            ================================================= */}
+              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
+                <Route path="/daily-status" element={<DailyStatus />} />
+              </Route>
 
-            <Route path="/clients" element={<Clients />} />
+              {/* STAFF EXPENSES */}
 
-            <Route path="/add-client" element={<AddClient />} />
+              <Route element={<StaffExpenseProtectedRoute />}>
+                <Route path="/staff-expenses" element={<StaffExpenses />} />
+              </Route>
 
-            <Route path="/clients/:clientId" element={<ClientDetails />} />
+              {/* CLIENT MANAGEMENT */}
 
-            <Route path="/clients/:clientId/edit" element={<EditClient />} />
+              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
+                <Route path="/clients" element={<Clients />} />
+                <Route path="/add-client" element={<AddClient />} />
 
-            {/* =================================================
-                RENEWALS
-            ================================================= */}
+                <Route path="/clients/:clientId" element={<ClientDetails />} />
 
-            <Route path="/renewals" element={<Renewals />} />
+                <Route
+                  path="/clients/:clientId/edit"
+                  element={<EditClient />}
+                />
 
-            <Route path="/add-renewal" element={<AddRenewal />} />
+                {/* RENEWALS */}
 
-            <Route path="/renewals/:renewalId" element={<RenewalDetails />} />
+                <Route path="/renewals" element={<Renewals />} />
+                <Route path="/add-renewal" element={<AddRenewal />} />
 
-            <Route path="/renewals/:renewalId/edit" element={<EditRenewal />} />
+                <Route
+                  path="/renewals/:renewalId"
+                  element={<RenewalDetails />}
+                />
 
-            {/* =================================================
-                FOLLOW-UPS
-            ================================================= */}
+                <Route
+                  path="/renewals/:renewalId/edit"
+                  element={<EditRenewal />}
+                />
+              </Route>
 
-            <Route path="/follow-ups" element={<FollowUps />} />
+              {/* LEADS AND FOLLOW-UPS */}
 
-            <Route path="/add-follow-up" element={<AddFollowUp />} />
+              <Route
+                element={<RoleProtectedRoute allowedRoles={ADMIN_SALES} />}
+              >
+                <Route path="/leads" element={<Leads />} />
+                <Route path="/add-lead" element={<AddLead />} />
 
-            <Route
-              path="/follow-ups/:followUpId"
-              element={<FollowUpDetails />}
-            />
+                <Route path="/leads/:leadId" element={<LeadDetails />} />
 
-            <Route
-              path="/follow-ups/:followUpId/edit"
-              element={<EditFollowUp />}
-            />
+                <Route path="/leads/:leadId/edit" element={<EditLead />} />
 
-            {/* =================================================
-                LEADS
-            ================================================= */}
+                <Route path="/follow-ups" element={<FollowUps />} />
+                <Route path="/add-follow-up" element={<AddFollowUp />} />
 
-            <Route path="/leads" element={<Leads />} />
+                <Route
+                  path="/follow-ups/:followUpId"
+                  element={<FollowUpDetails />}
+                />
 
-            <Route path="/add-lead" element={<AddLead />} />
+                <Route
+                  path="/follow-ups/:followUpId/edit"
+                  element={<EditFollowUp />}
+                />
+              </Route>
 
-            <Route path="/leads/:leadId" element={<LeadDetails />} />
+              {/* SALES PERSONS - ADMINISTRATOR ONLY */}
 
-            <Route path="/leads/:leadId/edit" element={<EditLead />} />
+              <Route element={<RoleProtectedRoute allowedRoles={ADMIN_ONLY} />}>
+                <Route path="/sales-persons" element={<SalesPersons />} />
+                <Route path="/add-sales-person" element={<AddSalesPerson />} />
+              </Route>
 
-            {/* =================================================
-                SALES PERSONS
-            ================================================= */}
+              {/* SERVICES */}
 
-            <Route path="/sales-persons" element={<SalesPersons />} />
+              <Route
+                element={
+                  <RoleProtectedRoute
+                    allowedRoles={["Administrator", "Accounts", "Operations"]}
+                  />
+                }
+              >
+                <Route path="/services" element={<Services />} />
 
-            <Route path="/add-sales-person" element={<AddSalesPerson />} />
+                <Route
+                  path="/services/:serviceId"
+                  element={<ServiceDetails />}
+                />
+              </Route>
 
-            {/* =================================================
-                SERVICES
-            ================================================= */}
+              <Route
+                element={<RoleProtectedRoute allowedRoles={ADMIN_OPERATIONS} />}
+              >
+                <Route path="/add-service" element={<AddService />} />
 
-            <Route path="/services" element={<Services />} />
+                <Route
+                  path="/services/:serviceId/edit"
+                  element={<EditService />}
+                />
+              </Route>
 
-            <Route path="/add-service" element={<AddService />} />
+              {/* QUOTATIONS */}
 
-            <Route path="/services/:serviceId" element={<ServiceDetails />} />
+              <Route
+                element={
+                  <RoleProtectedRoute allowedRoles={ADMIN_SALES_ACCOUNTS} />
+                }
+              >
+                <Route path="/quotations" element={<Quotations />} />
 
-            <Route path="/services/:serviceId/edit" element={<EditService />} />
+                <Route
+                  path="/quotations/:quotationId"
+                  element={<QuotationDetails />}
+                />
+              </Route>
 
-            {/* =================================================
-                QUOTATIONS
-            ================================================= */}
+              <Route
+                element={<RoleProtectedRoute allowedRoles={ADMIN_SALES} />}
+              >
+                <Route path="/add-quotation" element={<AddQuotation />} />
 
-            <Route path="/quotations" element={<Quotations />} />
+                <Route
+                  path="/quotations/:quotationId/edit"
+                  element={<EditQuotation />}
+                />
+              </Route>
 
-            <Route path="/add-quotation" element={<AddQuotation />} />
+              {/* INVOICES */}
 
-            <Route
-              path="/quotations/:quotationId"
-              element={<QuotationDetails />}
-            />
+              <Route
+                element={
+                  <RoleProtectedRoute allowedRoles={ADMIN_SALES_ACCOUNTS} />
+                }
+              >
+                <Route path="/invoices" element={<Invoices />} />
+                <Route path="/add-invoice" element={<AddInvoice />} />
 
-            <Route
-              path="/quotations/:quotationId/edit"
-              element={<EditQuotation />}
-            />
+                <Route
+                  path="/invoices/:invoiceId"
+                  element={<InvoiceDetails />}
+                />
 
-            {/* =================================================
-                INVOICES
-            ================================================= */}
+                <Route
+                  path="/invoices/:invoiceId/edit"
+                  element={<EditInvoice />}
+                />
+              </Route>
 
-            <Route path="/invoices" element={<Invoices />} />
+              {/* PAYMENTS AND ACCOUNTING */}
 
-            <Route path="/add-invoice" element={<AddInvoice />} />
+              <Route
+                element={<RoleProtectedRoute allowedRoles={ADMIN_ACCOUNTS} />}
+              >
+                <Route path="/payments" element={<Payments />} />
 
-            <Route path="/invoices/:invoiceId" element={<InvoiceDetails />} />
+                <Route
+                  path="/accounting-invoices"
+                  element={<AccountingInvoices />}
+                />
+              </Route>
 
-            <Route path="/invoices/:invoiceId/edit" element={<EditInvoice />} />
+              {/* REPORTS */}
 
-            {/* =================================================
-                PAYMENTS
-            ================================================= */}
+              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
+                <Route path="/reports" element={<Reports />} />
+              </Route>
 
-            <Route path="/payments" element={<Payments />} />
-            <Route path="/accounting-invoices" element={<AccountingInvoices />} />
+              {/* SETTINGS */}
 
-            {/* =================================================
-                REPORTS
-            ================================================= */}
-
-            <Route path="/reports" element={<Reports />} />
-
-            {/* =================================================
-                SETTINGS
-            ================================================= */}
-
-            <Route path="/settings" element={<Settings />} />
+              <Route element={<RoleProtectedRoute allowedRoles={ADMIN_ONLY} />}>
+                <Route path="/settings" element={<Settings />} />
+              </Route>
+            </Route>
           </Route>
-        </Route>
 
-        {/* =================================================
-            FALLBACK
-        ================================================= */}
+          {/* FALLBACK */}
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    </BrowserRouter>
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

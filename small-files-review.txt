@@ -1,0 +1,41 @@
+﻿diff --git a/src/components/Sidebar.tsx b/src/components/Sidebar.tsx
+index 7754d94..4de763c 100644
+--- a/src/components/Sidebar.tsx
++++ b/src/components/Sidebar.tsx
+@@ -7,6 +7,7 @@ const menuSections = [
+       { label: "Quotations", path: "/quotations", icon: "­ƒôï" },
+       { label: "Invoices", path: "/invoices", icon: "­ƒº¥" },
+       { label: "Payments", path: "/payments", icon: "­ƒÆ░" },
++      { label: "Accounting Invoices", path: "/accounting-invoices", icon: "­ƒº¥" },
+     ],
+   },
+   {
+diff --git a/src/data/invoiceStore.ts b/src/data/invoiceStore.ts
+index c1d9467..7d35e53 100644
+--- a/src/data/invoiceStore.ts
++++ b/src/data/invoiceStore.ts
+@@ -1506,6 +1506,12 @@ export async function addInvoicePayment(
+     .single();
+ 
+   if (error) {
++    const stateError = "Please update client state before recording payment.";
++
++    if (error.message.includes(stateError)) {
++      throw new Error(stateError);
++    }
++
+     throw new Error(`Failed to add payment: ${error.message}`);
+   }
+ 
+diff --git a/tsconfig.app.json b/tsconfig.app.json
+index 6830b6f..345ba12 100644
+--- a/tsconfig.app.json
++++ b/tsconfig.app.json
+@@ -6,6 +6,7 @@
+     "module": "esnext",
+     "types": ["vite/client"],
+     "allowArbitraryExtensions": true,
++    "resolveJsonModule": true,
+     "skipLibCheck": true,
+ 
+     /* Bundler mode */

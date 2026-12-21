@@ -75,6 +75,9 @@ export interface Invoice {
   quotationId?: string;
   quotationNumber?: string;
 
+  salesPersonId?: string;
+  salesPersonName?: string;
+
   renewalId?: string;
   renewalReference?: string;
 
@@ -113,6 +116,9 @@ export interface CreateInvoiceInput {
 
   quotationId?: string;
   quotationNumber?: string;
+
+  salesPersonId?: string;
+  salesPersonName?: string;
 
   renewalId?: string;
   renewalReference?: string;
@@ -163,6 +169,7 @@ type InvoiceDbRow = AnyRow & {
   invoice_date: string;
   due_date: string | null;
   quotation_id: number | null;
+  sales_person_id: number | null;
   renewal_id: number | null;
   service_name: string | null;
   amount: number | null;
@@ -427,6 +434,99 @@ async function getClientMap(): Promise<Map<number, ClientRow>> {
   return new Map(rows.map((row) => [row.id, row]));
 }
 
+type SalesPersonRow = {
+  id: number;
+  name: string | null;
+};
+
+async function resolveSalesPersonDatabaseId(
+  displayId?: string,
+  name?: string,
+): Promise<number | null> {
+  const value = String(displayId || "").trim();
+
+  if (value) {
+    const match = value.match(/^SP-(\d+)$/i);
+
+    const numericId = match ? Number(match[1]) : Number(value);
+
+    if (Number.isFinite(numericId) && numericId > 0) {
+      const { data, error } = await supabase
+        .from("sales_persons")
+        .select("id")
+        .eq("id", numericId)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(`Failed to resolve sales person: ${error.message}`);
+      }
+
+      if (data) {
+        return Number(data.id);
+      }
+    }
+  }
+
+  const salesPersonName = String(name || "").trim();
+
+  if (!salesPersonName) return null;
+
+  const { data, error } = await supabase
+    .from("sales_persons")
+    .select("id, name")
+    .eq("name", salesPersonName)
+    .limit(2);
+
+  if (error) {
+    throw new Error(`Failed to find sales person by name: ${error.message}`);
+  }
+
+  if (!data || data.length === 0) return null;
+
+  if (data.length > 1) {
+    throw new Error(
+      `Multiple sales persons found with name "${salesPersonName}". Please use Sales Person ID.`,
+    );
+  }
+
+  return Number(data[0].id);
+}
+
+async function getSalesPersonMap(
+  rows: InvoiceDbRow[],
+): Promise<Map<number, SalesPersonRow>> {
+  const ids = [
+    ...new Set(
+      rows
+        .map((row) => Number(row.sales_person_id))
+        .filter((id) => Number.isFinite(id) && id > 0),
+    ),
+  ];
+
+  if (ids.length === 0) {
+    return new Map();
+  }
+
+  const { data, error } = await supabase
+    .from("sales_persons")
+    .select("id, name")
+    .in("id", ids);
+
+  if (error) {
+    throw new Error(`Failed to load invoice sales persons: ${error.message}`);
+  }
+
+  return new Map(
+    (data || []).map((row) => [
+      Number(row.id),
+      {
+        id: Number(row.id),
+        name: row.name ? String(row.name) : null,
+      },
+    ]),
+  );
+}
+
 async function resolveClientDatabaseId(clientId: string): Promise<number> {
   const direct = getClientDatabaseId(clientId);
 
@@ -578,10 +678,16 @@ function mapPaymentRow(row: PaymentDbRow): InvoicePayment {
 async function mapInvoiceRow(
   row: InvoiceDbRow,
   clientMap: Map<number, ClientRow>,
+  salesPersonMap: Map<number, SalesPersonRow>,
   itemRows: InvoiceItemDbRow[],
   paymentRows: PaymentDbRow[],
 ): Promise<Invoice> {
   const client = clientMap.get(Number(row.client_id));
+
+  const salesPerson =
+    row.sales_person_id !== null && row.sales_person_id !== undefined
+      ? salesPersonMap.get(Number(row.sales_person_id))
+      : undefined;
 
   const storedItems = Array.isArray(row.items) ? row.items : [];
   const items =
@@ -662,6 +768,13 @@ async function mapInvoiceRow(
         ? row.quotation_number
         : undefined,
 
+    salesPersonId:
+      row.sales_person_id !== null && row.sales_person_id !== undefined
+        ? `SP-${String(row.sales_person_id).padStart(3, "0")}`
+        : undefined,
+
+    salesPersonName: salesPerson?.name || undefined,
+
     renewalId,
     renewalReference:
       typeof row.renewal_reference === "string"
@@ -718,6 +831,8 @@ export async function getInvoicesFromSupabase(): Promise<Invoice[]> {
 
   const invoiceIds = invoiceRows.map((row) => row.id);
 
+  const salesPersonMap = await getSalesPersonMap(invoiceRows);
+
   const [itemsResult, paymentsResult] = await Promise.all([
     supabase
       .from("invoice_items")
@@ -769,6 +884,7 @@ export async function getInvoicesFromSupabase(): Promise<Invoice[]> {
       mapInvoiceRow(
         row,
         clientMap,
+        salesPersonMap,
         itemsByInvoice.get(row.id) || [],
         paymentsByInvoice.get(row.id) || [],
       ),
@@ -809,6 +925,10 @@ export async function getInvoiceByIdFromSupabase(
 
   if (!invoiceResult.data) return undefined;
 
+  const salesPersonMap = await getSalesPersonMap([
+    invoiceResult.data as InvoiceDbRow,
+  ]);
+
   const [itemsResult, paymentsResult] = await Promise.all([
     supabase
       .from("invoice_items")
@@ -838,6 +958,7 @@ export async function getInvoiceByIdFromSupabase(
   return mapInvoiceRow(
     invoiceResult.data as InvoiceDbRow,
     clientMap,
+    salesPersonMap,
     (itemsResult.data || []) as InvoiceItemDbRow[],
     (paymentsResult.data || []) as PaymentDbRow[],
   );
@@ -873,6 +994,8 @@ export async function getInvoiceByRenewalId(
 
   const clientMap = await getClientMap();
 
+  const salesPersonMap = await getSalesPersonMap([data as InvoiceDbRow]);
+
   const [itemsResult, paymentsResult] = await Promise.all([
     supabase.from("invoice_items").select("*").eq("invoice_id", data.id),
     supabase
@@ -893,11 +1016,11 @@ export async function getInvoiceByRenewalId(
   return mapInvoiceRow(
     data as InvoiceDbRow,
     clientMap,
+    salesPersonMap,
     (itemsResult.data || []) as InvoiceItemDbRow[],
     (paymentsResult.data || []) as PaymentDbRow[],
   );
 }
-
 export async function getInvoiceByQuotationId(
   quotationId: string,
 ): Promise<Invoice | undefined> {
@@ -996,6 +1119,11 @@ async function buildInvoicePayload(
 ): Promise<Record<string, unknown>> {
   const clientDbId = await resolveClientDatabaseId(input.clientId);
 
+  const salesPersonDbId = await resolveSalesPersonDatabaseId(
+    input.salesPersonId,
+    input.salesPersonName,
+  );
+
   const items = input.items
     .map(calculateItem)
     .filter((item) => item.serviceName.trim() !== "");
@@ -1012,6 +1140,7 @@ async function buildInvoicePayload(
     invoice_date: input.invoiceDate,
     due_date: input.dueDate || null,
     quotation_id: getRelatedDatabaseId(input.quotationId),
+    sales_person_id: salesPersonDbId,
     renewal_id: getRelatedDatabaseId(input.renewalId),
     renewal_reference: input.renewalReference || null,
     service_name: items[0]?.serviceName || null,
@@ -1193,6 +1322,10 @@ export async function addInvoice(invoice: Invoice): Promise<Invoice> {
     clientPhone: invoice.clientPhone,
     quotationId: invoice.quotationId,
     quotationNumber: invoice.quotationNumber,
+
+    salesPersonId: invoice.salesPersonId,
+    salesPersonName: invoice.salesPersonName,
+
     renewalId: invoice.renewalId,
     renewalReference: invoice.renewalReference,
     invoiceDate: invoice.invoiceDate,
@@ -1240,6 +1373,16 @@ export async function updateInvoice(
 
   if (updates.quotationId !== undefined) {
     updatePayload.quotation_id = getRelatedDatabaseId(updates.quotationId);
+  }
+
+  if (
+    updates.salesPersonId !== undefined ||
+    updates.salesPersonName !== undefined
+  ) {
+    updatePayload.sales_person_id = await resolveSalesPersonDatabaseId(
+      updates.salesPersonId ?? existing.salesPersonId,
+      updates.salesPersonName ?? existing.salesPersonName,
+    );
   }
 
   if (updates.renewalId !== undefined) {
@@ -1444,6 +1587,9 @@ export async function duplicateInvoice(
     clientGstNumber: invoice.clientGstNumber,
     clientEmail: invoice.clientEmail,
     clientPhone: invoice.clientPhone,
+
+    salesPersonId: invoice.salesPersonId,
+    salesPersonName: invoice.salesPersonName,
 
     quotationId: undefined,
     quotationNumber: undefined,
@@ -2112,6 +2258,8 @@ export async function searchInvoices(
         invoice.clientName.toLowerCase().includes(search) ||
         invoice.id.toLowerCase().includes(search) ||
         (invoice.quotationNumber || "").toLowerCase().includes(search) ||
+        (invoice.salesPersonName || "").toLowerCase().includes(search) ||
+        (invoice.salesPersonId || "").toLowerCase().includes(search) ||
         invoice.items.some((item) =>
           item.serviceName.toLowerCase().includes(search),
         );

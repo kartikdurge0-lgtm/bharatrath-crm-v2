@@ -89,6 +89,7 @@ type CRMUser = {
   email: string | null;
   role: string;
   is_active: boolean;
+  can_access_staff_expenses: boolean;
 };
 
 const PAGE_SIZE = 6;
@@ -464,7 +465,9 @@ export default function Settings() {
 
       const { data, error } = await supabase
         .from("profiles")
-        .select("id, full_name, email, role, is_active")
+        .select(
+          "id, full_name, email, role, is_active, can_access_staff_expenses",
+        )
         .order("full_name", { ascending: true });
 
       if (error) {
@@ -1210,6 +1213,9 @@ export default function Settings() {
                       <th className="px-4 py-3 text-left font-semibold text-slate-700">
                         Status
                       </th>
+                      <th className="px-4 py-3 text-left font-semibold text-slate-700">
+                        Staff Expense Access
+                      </th>
                     </tr>
                   </thead>
 
@@ -1217,7 +1223,7 @@ export default function Settings() {
                     {crmUsers.length === 0 ? (
                       <tr>
                         <td
-                          colSpan={4}
+                          colSpan={5}
                           className="px-4 py-10 text-center text-slate-500"
                         >
                           No CRM users found.
@@ -1268,6 +1274,7 @@ export default function Settings() {
                               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                             >
                               <option value="Sales">Sales</option>
+                              <option value="Accounts">Accounts</option>
                               <option value="Operations">Operations</option>
                               <option value="Administrator">
                                 Administrator
@@ -1318,6 +1325,59 @@ export default function Settings() {
                             >
                               {user.is_active ? "Active" : "Inactive"}
                             </button>
+                          </td>
+                          <td className="px-4 py-3">
+                            {user.role === "Administrator" ||
+                            user.role === "Accounts" ? (
+                              <span className="rounded-full bg-green-50 px-3 py-1 text-xs font-semibold text-green-700">
+                                Always Enabled
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={user.id === currentUserId}
+                                onClick={async () => {
+                                  const newAccess =
+                                    !user.can_access_staff_expenses;
+
+                                  try {
+                                    const { error } = await supabase
+                                      .from("profiles")
+                                      .update({
+                                        can_access_staff_expenses: newAccess,
+                                      })
+                                      .eq("id", user.id);
+
+                                    if (error) throw error;
+
+                                    await refreshCRMUsers();
+
+                                    showSaved(
+                                      newAccess
+                                        ? "Staff Expense Access enabled."
+                                        : "Staff Expense Access disabled.",
+                                    );
+                                  } catch (error) {
+                                    console.error(
+                                      "Failed to update Staff Expense Access:",
+                                      error,
+                                    );
+                                    setMessage(
+                                      "Failed to update Staff Expense Access.",
+                                    );
+                                  }
+                                }}
+                                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                                  user.can_access_staff_expenses
+                                    ? "bg-green-50 text-green-700"
+                                    : "bg-slate-100 text-slate-500"
+                                } disabled:cursor-not-allowed disabled:opacity-50`}
+                              >
+                                {user.can_access_staff_expenses
+                                  ? "Enabled"
+                                  : "Disabled"}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))

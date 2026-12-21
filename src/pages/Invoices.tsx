@@ -218,7 +218,19 @@ function InvoiceRow({ invoice }: { invoice: Invoice }) {
           {invoice.invoiceNumber}
         </Link>
       </td>
+      {/* SALES PERSON */}
 
+      <td className="px-4 py-3.5">
+        <div className="text-sm font-medium text-slate-700">
+          {invoice.salesPersonName || "—"}
+        </div>
+
+        {invoice.salesPersonId && (
+          <div className="mt-1 text-xs text-slate-400">
+            {invoice.salesPersonId}
+          </div>
+        )}
+      </td>
       {/* QUOTATION */}
 
       <td className="px-4 py-3.5">
@@ -423,6 +435,8 @@ export default function Invoices() {
         clientName.toLowerCase().includes(query) ||
         invoice.id.toLowerCase().includes(query) ||
         (invoice.quotationNumber || "").toLowerCase().includes(query) ||
+        (invoice.salesPersonName || "").toLowerCase().includes(query) ||
+        (invoice.salesPersonId || "").toLowerCase().includes(query) ||
         invoice.items.some((item) =>
           item.serviceName.toLowerCase().includes(query),
         );
@@ -701,6 +715,8 @@ export default function Invoices() {
                   <th className="px-4 py-3">Invoice No.</th>
 
                   <th className="px-4 py-3">Quotation</th>
+
+                  <th className="px-4 py-3">Sales Person</th>
 
                   <th className="px-4 py-3">Date</th>
 

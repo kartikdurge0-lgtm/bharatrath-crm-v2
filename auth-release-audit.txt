@@ -1,0 +1,1473 @@
+
+========== FILE: src/App.tsx ==========
+
+diff --git a/src/App.tsx b/src/App.tsx
+index ad6a5f5..cfa64cb 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -2,6 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+ 
+ import DashboardLayout from "./layouts/DashboardLayout";
+ import ProtectedRoute from "./components/ProtectedRoute";
++import RoleProtectedRoute from "./components/RoleProtectedRoute";
++import StaffExpenseProtectedRoute from "./components/StaffExpenseProtectedRoute";
++
++import { AuthProvider, type CRMRole } from "./contexts/AuthContext";
+ 
+ // Authentication
+ import Login from "./pages/Login";
+@@ -66,166 +70,230 @@ import Reports from "./pages/Reports";
+ // Settings
+ import Settings from "./pages/Settings";
+ 
++// Team Hub
+ import DailyStatus from "./pages/DailyStatus";
+ 
+-function App() {
+-  return (
+-    <BrowserRouter>
+-      <Routes>
+-        {/* =================================================
+-            AUTHENTICATION
+-        ================================================= */}
+-
+-        <Route path="/login" element={<Login />} />
+-
+-        <Route path="/auth/callback" element={<AuthCallback />} />
+-
+-        {/* =================================================
+-            PROTECTED CRM
+-        ================================================= */}
+-
+-        <Route element={<ProtectedRoute />}>
+-          <Route element={<DashboardLayout />}>
+-            {/* =================================================
+-                DASHBOARD
+-            ================================================= */}
+-
+-            <Route path="/" element={<Dashboard />} />
+-
+-            <Route path="/daily-status" element={<DailyStatus />} />
+-
+-            {/* =================================================
+-                CLIENT MANAGEMENT
+-            ================================================= */}
+-
+-            <Route path="/clients" element={<Clients />} />
++// Staff Expenses
++import StaffExpenses from "./pages/StaffExpenses";
+ 
+-            <Route path="/add-client" element={<AddClient />} />
++const ALL_ROLES: CRMRole[] = [
++  "Administrator",
++  "Sales",
++  "Accounts",
++  "Operations",
++];
+ 
+-            <Route path="/clients/:clientId" element={<ClientDetails />} />
++const ADMIN_SALES: CRMRole[] = ["Administrator", "Sales"];
+ 
+-            <Route path="/clients/:clientId/edit" element={<EditClient />} />
++const ADMIN_ACCOUNTS: CRMRole[] = ["Administrator", "Accounts"];
+ 
+-            {/* =================================================
+-                RENEWALS
+-            ================================================= */}
++const ADMIN_OPERATIONS: CRMRole[] = ["Administrator", "Operations"];
+ 
+-            <Route path="/renewals" element={<Renewals />} />
++const ADMIN_SALES_ACCOUNTS: CRMRole[] = ["Administrator", "Sales", "Accounts"];
+ 
+-            <Route path="/add-renewal" element={<AddRenewal />} />
++const ADMIN_ONLY: CRMRole[] = ["Administrator"];
+ 
+-            <Route path="/renewals/:renewalId" element={<RenewalDetails />} />
+-
+-            <Route path="/renewals/:renewalId/edit" element={<EditRenewal />} />
+-
+-            {/* =================================================
+-                FOLLOW-UPS
+-            ================================================= */}
+-
+-            <Route path="/follow-ups" element={<FollowUps />} />
+-
+-            <Route path="/add-follow-up" element={<AddFollowUp />} />
+-
+-            <Route
+-              path="/follow-ups/:followUpId"
+-              element={<FollowUpDetails />}
+-            />
+-
+-            <Route
+-              path="/follow-ups/:followUpId/edit"
+-              element={<EditFollowUp />}
+-            />
+-
+-            {/* =================================================
+-                LEADS
+-            ================================================= */}
+-
+-            <Route path="/leads" element={<Leads />} />
++function App() {
++  return (
++    <AuthProvider>
++      <BrowserRouter>
++        <Routes>
++          {/* PUBLIC AUTHENTICATION */}
+ 
+-            <Route path="/add-lead" element={<AddLead />} />
++          <Route path="/login" element={<Login />} />
+ 
+-            <Route path="/leads/:leadId" element={<LeadDetails />} />
++          <Route path="/auth/callback" element={<AuthCallback />} />
+ 
+-            <Route path="/leads/:leadId/edit" element={<EditLead />} />
++          {/* AUTHENTICATED CRM */}
+ 
+-            {/* =================================================
+-                SALES PERSONS
+-            ================================================= */}
++          <Route element={<ProtectedRoute />}>
++            <Route element={<DashboardLayout />}>
++              {/* DASHBOARD */}
+ 
+-            <Route path="/sales-persons" element={<SalesPersons />} />
++              <Route path="/" element={<Dashboard />} />
+ 
+-            <Route path="/add-sales-person" element={<AddSalesPerson />} />
++              {/* TEAM HUB */}
+ 
+-            {/* =================================================
+-                SERVICES
+-            ================================================= */}
++              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
++                <Route path="/daily-status" element={<DailyStatus />} />
++              </Route>
+ 
+-            <Route path="/services" element={<Services />} />
++              {/* STAFF EXPENSES */}
+ 
+-            <Route path="/add-service" element={<AddService />} />
++              <Route element={<StaffExpenseProtectedRoute />}>
++                <Route path="/staff-expenses" element={<StaffExpenses />} />
++              </Route>
+ 
+-            <Route path="/services/:serviceId" element={<ServiceDetails />} />
++              {/* CLIENT MANAGEMENT */}
+ 
+-            <Route path="/services/:serviceId/edit" element={<EditService />} />
++              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
++                <Route path="/clients" element={<Clients />} />
++                <Route path="/add-client" element={<AddClient />} />
+ 
+-            {/* =================================================
+-                QUOTATIONS
+-            ================================================= */}
++                <Route path="/clients/:clientId" element={<ClientDetails />} />
+ 
+-            <Route path="/quotations" element={<Quotations />} />
++                <Route
++                  path="/clients/:clientId/edit"
++                  element={<EditClient />}
++                />
+ 
+-            <Route path="/add-quotation" element={<AddQuotation />} />
++                {/* RENEWALS */}
+ 
+-            <Route
+-              path="/quotations/:quotationId"
+-              element={<QuotationDetails />}
+-            />
++                <Route path="/renewals" element={<Renewals />} />
++                <Route path="/add-renewal" element={<AddRenewal />} />
+ 
+-            <Route
+-              path="/quotations/:quotationId/edit"
+-              element={<EditQuotation />}
+-            />
++                <Route
++                  path="/renewals/:renewalId"
++                  element={<RenewalDetails />}
++                />
+ 
+-            {/* =================================================
+-                INVOICES
+-            ================================================= */}
++                <Route
++                  path="/renewals/:renewalId/edit"
++                  element={<EditRenewal />}
++                />
++              </Route>
+ 
+-            <Route path="/invoices" element={<Invoices />} />
++              {/* LEADS AND FOLLOW-UPS */}
+ 
+-            <Route path="/add-invoice" element={<AddInvoice />} />
++              <Route
++                element={<RoleProtectedRoute allowedRoles={ADMIN_SALES} />}
++              >
++                <Route path="/leads" element={<Leads />} />
++                <Route path="/add-lead" element={<AddLead />} />
+ 
+-            <Route path="/invoices/:invoiceId" element={<InvoiceDetails />} />
++                <Route path="/leads/:leadId" element={<LeadDetails />} />
+ 
+-            <Route path="/invoices/:invoiceId/edit" element={<EditInvoice />} />
++                <Route path="/leads/:leadId/edit" element={<EditLead />} />
+ 
+-            {/* =================================================
+-                PAYMENTS
+-            ================================================= */}
++                <Route path="/follow-ups" element={<FollowUps />} />
++                <Route path="/add-follow-up" element={<AddFollowUp />} />
+ 
+-            <Route path="/payments" element={<Payments />} />
+-            <Route path="/accounting-invoices" element={<AccountingInvoices />} />
++                <Route
++                  path="/follow-ups/:followUpId"
++                  element={<FollowUpDetails />}
++                />
++
++                <Route
++                  path="/follow-ups/:followUpId/edit"
++                  element={<EditFollowUp />}
++                />
++              </Route>
++
++              {/* SALES PERSONS - ADMINISTRATOR ONLY */}
+ 
+-            {/* =================================================
+-                REPORTS
+-            ================================================= */}
++              <Route element={<RoleProtectedRoute allowedRoles={ADMIN_ONLY} />}>
++                <Route path="/sales-persons" element={<SalesPersons />} />
++                <Route path="/add-sales-person" element={<AddSalesPerson />} />
++              </Route>
+ 
+-            <Route path="/reports" element={<Reports />} />
++              {/* SERVICES */}
+ 
+-            {/* =================================================
+-                SETTINGS
+-            ================================================= */}
++              <Route
++                element={
++                  <RoleProtectedRoute
++                    allowedRoles={["Administrator", "Accounts", "Operations"]}
++                  />
++                }
++              >
++                <Route path="/services" element={<Services />} />
+ 
+-            <Route path="/settings" element={<Settings />} />
++                <Route
++                  path="/services/:serviceId"
++                  element={<ServiceDetails />}
++                />
++              </Route>
++
++              <Route
++                element={<RoleProtectedRoute allowedRoles={ADMIN_OPERATIONS} />}
++              >
++                <Route path="/add-service" element={<AddService />} />
++
++                <Route
++                  path="/services/:serviceId/edit"
++                  element={<EditService />}
++                />
++              </Route>
++
++              {/* QUOTATIONS */}
++
++              <Route
++                element={
++                  <RoleProtectedRoute allowedRoles={ADMIN_SALES_ACCOUNTS} />
++                }
++              >
++                <Route path="/quotations" element={<Quotations />} />
++
++                <Route
++                  path="/quotations/:quotationId"
++                  element={<QuotationDetails />}
++                />
++              </Route>
++
++              <Route
++                element={<RoleProtectedRoute allowedRoles={ADMIN_SALES} />}
++              >
++                <Route path="/add-quotation" element={<AddQuotation />} />
++
++                <Route
++                  path="/quotations/:quotationId/edit"
++                  element={<EditQuotation />}
++                />
++              </Route>
++
++              {/* INVOICES */}
++
++              <Route
++                element={
++                  <RoleProtectedRoute allowedRoles={ADMIN_SALES_ACCOUNTS} />
++                }
++              >
++                <Route path="/invoices" element={<Invoices />} />
++                <Route path="/add-invoice" element={<AddInvoice />} />
++
++                <Route
++                  path="/invoices/:invoiceId"
++                  element={<InvoiceDetails />}
++                />
++
++                <Route
++                  path="/invoices/:invoiceId/edit"
++                  element={<EditInvoice />}
++                />
++              </Route>
++
++              {/* PAYMENTS AND ACCOUNTING */}
++
++              <Route
++                element={<RoleProtectedRoute allowedRoles={ADMIN_ACCOUNTS} />}
++              >
++                <Route path="/payments" element={<Payments />} />
++
++                <Route
++                  path="/accounting-invoices"
++                  element={<AccountingInvoices />}
++                />
++              </Route>
++
++              {/* REPORTS */}
++
++              <Route element={<RoleProtectedRoute allowedRoles={ALL_ROLES} />}>
++                <Route path="/reports" element={<Reports />} />
++              </Route>
++
++              {/* SETTINGS */}
++
++              <Route element={<RoleProtectedRoute allowedRoles={ADMIN_ONLY} />}>
++                <Route path="/settings" element={<Settings />} />
++              </Route>
++            </Route>
+           </Route>
+-        </Route>
+ 
+-        {/* =================================================
+-            FALLBACK
+-        ================================================= */}
++          {/* FALLBACK */}
+ 
+-        <Route path="*" element={<Navigate to="/login" replace />} />
+-      </Routes>
+-    </BrowserRouter>
++          <Route path="*" element={<Navigate to="/login" replace />} />
++        </Routes>
++      </BrowserRouter>
++    </AuthProvider>
+   );
+ }
+ 
+
+
+========== FILE: src/components/ProtectedRoute.tsx ==========
+
+diff --git a/src/components/ProtectedRoute.tsx b/src/components/ProtectedRoute.tsx
+index d3abbb7..8f1b4cf 100644
+--- a/src/components/ProtectedRoute.tsx
++++ b/src/components/ProtectedRoute.tsx
+@@ -1,54 +1,68 @@
+-import { useEffect, useState } from "react";
+ import { Navigate, Outlet } from "react-router-dom";
+-import { supabase } from "../lib/supabase";
++import { useAuth } from "../contexts/AuthContext";
+ 
+ export default function ProtectedRoute() {
+-  const [loading, setLoading] = useState(true);
+-  const [authenticated, setAuthenticated] = useState(false);
++  const {
++    authLoading,
++    profileLoading,
++    status,
++    isAuthenticated,
++    refreshProfile,
++  } = useAuth();
+ 
+-  useEffect(() => {
+-    let mounted = true;
+-
+-    const checkSession = async () => {
+-      const {
+-        data: { session },
+-      } = await supabase.auth.getSession();
+-
+-      if (mounted) {
+-        setAuthenticated(!!session);
+-        setLoading(false);
+-      }
+-    };
+-
+-    checkSession();
+-
+-    const {
+-      data: { subscription },
+-    } = supabase.auth.onAuthStateChange((_event, session) => {
+-      if (mounted) {
+-        setAuthenticated(!!session);
+-        setLoading(false);
+-      }
+-    });
++  // Authentication or profile is still loading
++  if (authLoading || profileLoading) {
++    return (
++      <div className="flex min-h-screen items-center justify-center">
++        <div className="text-center">
++          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-blue-600" />
++          <p className="mt-3 text-sm text-gray-600">Loading your account...</p>
++        </div>
++      </div>
++    );
++  }
+ 
+-    return () => {
+-      mounted = false;
+-      subscription.unsubscribe();
+-    };
+-  }, []);
++  // Profile could not be fetched
++  if (status === "PROFILE_ERROR") {
++    return (
++      <div className="flex min-h-screen items-center justify-center p-4">
++        <div className="max-w-md text-center">
++          <h2 className="text-lg font-semibold text-gray-800">
++            Unable to load your profile
++          </h2>
++          <p className="mt-2 text-sm text-gray-600">
++            Please check your connection and try again.
++          </p>
++          <button
++            onClick={() => void refreshProfile()}
++            className="mt-4 rounded-md bg-blue-600 px-5 py-2 text-white hover:bg-blue-700"
++          >
++            Retry
++          </button>
++        </div>
++      </div>
++    );
++  }
+ 
+-  if (loading) {
++  // Profile is missing, inactive, or has an invalid role
++  if (status === "PROFILE_INVALID") {
+     return (
+-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+-        <div className="text-center">
+-          <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-slate-200 border-t-green-600" />
+-          <p className="text-sm text-slate-500">Loading...</p>
++      <div className="flex min-h-screen items-center justify-center p-4">
++        <div className="max-w-md text-center">
++          <h2 className="text-lg font-semibold text-gray-800">
++            Account access unavailable
++          </h2>
++          <p className="mt-2 text-sm text-gray-600">
++            Your account profile is missing, inactive, or needs administrator
++            verification. Please contact your administrator.
++          </p>
+         </div>
+       </div>
+     );
+   }
+ 
+-  if (!authenticated) {
++  // No authenticated session
++  if (!isAuthenticated) {
+     return <Navigate to="/login" replace />;
+   }
+ 
+
+
+========== FILE: src/components/RoleProtectedRoute.tsx ==========
+
+import { Navigate, Outlet } from "react-router-dom";
+import { useAuth, type CRMRole } from "../contexts/AuthContext";
+
+interface RoleProtectedRouteProps {
+  allowedRoles: CRMRole[];
+}
+
+export default function RoleProtectedRoute({
+  allowedRoles,
+}: RoleProtectedRouteProps) {
+  const { role, isAuthenticated } = useAuth();
+
+  if (!isAuthenticated || !role) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (!allowedRoles.includes(role)) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
+}
+
+
+========== FILE: src/components/StaffExpenseProtectedRoute.tsx ==========
+
+import { Navigate, Outlet } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
+
+export default function StaffExpenseProtectedRoute() {
+  const { role, profile, isAuthenticated } = useAuth();
+
+  // User must be logged in
+  if (!isAuthenticated || !role) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Administrator and Accounts always have access
+  const hasAccess =
+    role === "Administrator" ||
+    role === "Accounts" ||
+    profile?.can_access_staff_expenses === true;
+
+  // Logged-in user without permission
+  if (!hasAccess) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
+}
+
+
+========== FILE: src/contexts/AuthContext.tsx ==========
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+
+import type { Session, User } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
+
+/* =====================================================
+   TYPES
+===================================================== */
+
+export type CRMRole = "Administrator" | "Sales" | "Accounts" | "Operations";
+
+export interface CRMProfile {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  role: CRMRole;
+  is_active: boolean;
+  can_access_staff_expenses: boolean;
+}
+
+export type AuthStatus =
+  | "INITIALIZING"
+  | "SIGNED_OUT"
+  | "PROFILE_LOADING"
+  | "AUTHENTICATED"
+  | "PROFILE_INVALID"
+  | "PROFILE_ERROR";
+
+export type ProfileErrorCode =
+  | "PROFILE_NOT_FOUND"
+  | "PROFILE_INACTIVE"
+  | "INVALID_ROLE"
+  | "PROFILE_QUERY_FAILED";
+
+interface AuthContextValue {
+  session: Session | null;
+  user: User | null;
+  profile: CRMProfile | null;
+  role: CRMRole | null;
+
+  authLoading: boolean;
+  profileLoading: boolean;
+
+  status: AuthStatus;
+  profileError: ProfileErrorCode | null;
+  errorMessage: string | null;
+
+  isAuthenticated: boolean;
+
+  refreshProfile: () => Promise<void>;
+  signOut: () => Promise<{ error: Error | null }>;
+}
+
+/* =====================================================
+   CONSTANTS
+===================================================== */
+
+const ALLOWED_ROLES: CRMRole[] = [
+  "Administrator",
+  "Sales",
+  "Accounts",
+  "Operations",
+];
+
+/* =====================================================
+   CONTEXT
+===================================================== */
+
+const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+/* =====================================================
+   PROVIDER
+===================================================== */
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<CRMProfile | null>(null);
+
+  const [authLoading, setAuthLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  const [status, setStatus] = useState<AuthStatus>("INITIALIZING");
+
+  const [profileError, setProfileError] = useState<ProfileErrorCode | null>(
+    null,
+  );
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const mounted = useRef(false);
+  const currentUserId = useRef<string | null>(null);
+  const requestVersion = useRef(0);
+
+  /* =====================================================
+     LOAD AND VALIDATE PROFILE
+  ===================================================== */
+
+  const loadProfile = useCallback(async (userId: string) => {
+    if (!mounted.current) return;
+    if (currentUserId.current !== userId) return;
+
+    const requestId = ++requestVersion.current;
+
+    const isCurrentRequest = () =>
+      mounted.current &&
+      requestId === requestVersion.current &&
+      currentUserId.current === userId;
+
+    setProfileLoading(true);
+    setProfileError(null);
+    setErrorMessage(null);
+    setStatus("PROFILE_LOADING");
+
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(
+          "id, full_name, email, role, is_active, can_access_staff_expenses",
+        )
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!isCurrentRequest()) return;
+
+      if (error) throw error;
+
+      if (!data) {
+        setProfile(null);
+        setProfileError("PROFILE_NOT_FOUND");
+        setErrorMessage("CRM profile not found.");
+        setStatus("PROFILE_INVALID");
+        return;
+      }
+
+      if (data.is_active !== true) {
+        setProfile(null);
+        setProfileError("PROFILE_INACTIVE");
+        setErrorMessage("Your CRM account is inactive.");
+        setStatus("PROFILE_INVALID");
+        return;
+      }
+
+      if (!ALLOWED_ROLES.includes(data.role as CRMRole)) {
+        setProfile(null);
+        setProfileError("INVALID_ROLE");
+        setErrorMessage("Your CRM role is invalid.");
+        setStatus("PROFILE_INVALID");
+        return;
+      }
+
+      const validatedProfile: CRMProfile = {
+        id: data.id,
+        full_name: data.full_name,
+        email: data.email,
+        role: data.role as CRMRole,
+        is_active: data.is_active,
+        can_access_staff_expenses: data.can_access_staff_expenses === true,
+      };
+
+      setProfile(validatedProfile);
+      setStatus("AUTHENTICATED");
+    } catch (error) {
+      if (!isCurrentRequest()) return;
+
+      console.error("Profile loading failed:", error);
+
+      setProfile(null);
+      setProfileError("PROFILE_QUERY_FAILED");
+      setErrorMessage("Unable to verify your CRM profile.");
+      setStatus("PROFILE_ERROR");
+    } finally {
+      if (isCurrentRequest()) {
+        setProfileLoading(false);
+      }
+    }
+  }, []);
+
+  /* =====================================================
+     AUTH SESSION LISTENER
+  ===================================================== */
+
+  useEffect(() => {
+    mounted.current = true;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!mounted.current) return;
+
+      const nextUserId = nextSession?.user?.id ?? null;
+      const previousUserId = currentUserId.current;
+
+      const userChanged = previousUserId !== nextUserId;
+
+      currentUserId.current = nextUserId;
+
+      setSession(nextSession);
+      setAuthLoading(false);
+
+      if (!nextUserId) {
+        requestVersion.current += 1;
+
+        setProfile(null);
+        setProfileLoading(false);
+        setProfileError(null);
+        setErrorMessage(null);
+        setStatus("SIGNED_OUT");
+
+        return;
+      }
+
+      if (userChanged) {
+        requestVersion.current += 1;
+
+        setProfile(null);
+        setProfileError(null);
+        setErrorMessage(null);
+      }
+
+      const shouldLoadProfile =
+        userChanged ||
+        event === "INITIAL_SESSION" ||
+        event === "SIGNED_IN" ||
+        event === "USER_UPDATED" ||
+        event === "PASSWORD_RECOVERY";
+
+      if (shouldLoadProfile) {
+        setProfileLoading(true);
+        setStatus("PROFILE_LOADING");
+
+        queueMicrotask(() => {
+          if (mounted.current && currentUserId.current === nextUserId) {
+            void loadProfile(nextUserId);
+          }
+        });
+      }
+    });
+
+    return () => {
+      mounted.current = false;
+      currentUserId.current = null;
+      requestVersion.current += 1;
+
+      subscription.unsubscribe();
+    };
+  }, [loadProfile]);
+
+  /* =====================================================
+     REFRESH PROFILE
+  ===================================================== */
+
+  const refreshProfile = useCallback(async () => {
+    const userId = currentUserId.current;
+
+    if (!userId || !mounted.current) return;
+
+    await loadProfile(userId);
+  }, [loadProfile]);
+
+  /* =====================================================
+     SIGN OUT
+  ===================================================== */
+
+  const signOut = useCallback(async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+
+      if (error) {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+
+        if (!sessionError && !data.session) {
+          currentUserId.current = null;
+          requestVersion.current += 1;
+
+          setSession(null);
+          setProfile(null);
+          setProfileLoading(false);
+          setProfileError(null);
+          setErrorMessage(null);
+          setAuthLoading(false);
+          setStatus("SIGNED_OUT");
+        }
+
+        return { error };
+      }
+
+      return { error: null };
+    } catch (error) {
+      console.error("Sign out failed:", error);
+
+      return {
+        error:
+          error instanceof Error ? error : new Error("Unable to sign out."),
+      };
+    }
+  }, []);
+
+  /* =====================================================
+     DERIVED VALUES
+  ===================================================== */
+
+  const user = session?.user ?? null;
+  const role = profile?.role ?? null;
+
+  const isAuthenticated =
+    status === "AUTHENTICATED" &&
+    !!session &&
+    !!user &&
+    !!profile &&
+    profile.id === user.id &&
+    profile.is_active === true &&
+    ALLOWED_ROLES.includes(profile.role);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      session,
+      user,
+      profile,
+      role,
+      authLoading,
+      profileLoading,
+      status,
+      profileError,
+      errorMessage,
+      isAuthenticated,
+      refreshProfile,
+      signOut,
+    }),
+    [
+      session,
+      user,
+      profile,
+      role,
+      authLoading,
+      profileLoading,
+      status,
+      profileError,
+      errorMessage,
+      isAuthenticated,
+      refreshProfile,
+      signOut,
+    ],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+/* =====================================================
+   USE AUTH HOOK
+===================================================== */
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+
+  if (!context) {
+    throw new Error("useAuth must be used inside AuthProvider.");
+  }
+
+  return context;
+}
+
+
+========== FILE: src/components/Sidebar.tsx ==========
+
+diff --git a/src/components/Sidebar.tsx b/src/components/Sidebar.tsx
+index 4de763c..cf76705 100644
+--- a/src/components/Sidebar.tsx
++++ b/src/components/Sidebar.tsx
+@@ -1,31 +1,106 @@
+ import { NavLink } from "react-router-dom";
++import { useAuth, type CRMRole } from "../contexts/AuthContext";
+ 
+-const menuSections = [
++type MenuItem = {
++  label: string;
++  path: string;
++  icon: string;
++  roles: CRMRole[];
++};
++
++type MenuSection = {
++  title: string;
++  items: MenuItem[];
++};
++
++const ALL_ROLES: CRMRole[] = [
++  "Administrator",
++  "Sales",
++  "Accounts",
++  "Operations",
++];
++
++const ADMIN_SALES: CRMRole[] = ["Administrator", "Sales"];
++
++const ADMIN_ACCOUNTS: CRMRole[] = ["Administrator", "Accounts"];
++
++const ADMIN_SERVICES: CRMRole[] = ["Administrator", "Accounts", "Operations"];
++
++const ADMIN_ONLY: CRMRole[] = ["Administrator"];
++
++const menuSections: MenuSection[] = [
+   {
+     title: "SALES",
+     items: [
+-      { label: "Quotations", path: "/quotations", icon: "­ƒôï" },
+-      { label: "Invoices", path: "/invoices", icon: "­ƒº¥" },
+-      { label: "Payments", path: "/payments", icon: "­ƒÆ¦" },
+-      { label: "Accounting Invoices", path: "/accounting-invoices", icon: "­ƒº¥" },
++      {
++        label: "Quotations",
++        path: "/quotations",
++        icon: "­ƒôï",
++        roles: ADMIN_SALES,
++      },
++      {
++        label: "Invoices",
++        path: "/invoices",
++        icon: "­ƒº¥",
++        roles: ["Administrator", "Sales", "Accounts"],
++      },
++      {
++        label: "Payments",
++        path: "/payments",
++        icon: "­ƒÆ¦",
++        roles: ADMIN_ACCOUNTS,
++      },
++      {
++        label: "Accounting Invoices",
++        path: "/accounting-invoices",
++        icon: "­ƒº¥",
++        roles: ADMIN_ACCOUNTS,
++      },
+     ],
+   },
+   {
+     title: "SERVICES",
+-    items: [{ label: "Services", path: "/services", icon: "­ƒøá´©Å" }],
++    items: [
++      {
++        label: "Services",
++        path: "/services",
++        icon: "­ƒøá´©Å",
++        roles: ADMIN_SERVICES,
++      },
++    ],
+   },
+-
+   {
+-    title: "TEAM HUB",
+-    items: [{ label: "Daily Status", path: "/daily-status", icon: "­ƒôï" }],
++    title: "STAFF HUB",
++    items: [
++      {
++        label: "Daily Status",
++        path: "/daily-status",
++        icon: "­ƒôï",
++        roles: ALL_ROLES,
++      },
++    ],
+   },
+   {
+     title: "REPORTS",
+-    items: [{ label: "Reports", path: "/reports", icon: "­ƒôè" }],
++    items: [
++      {
++        label: "Reports",
++        path: "/reports",
++        icon: "­ƒôè",
++        roles: ALL_ROLES,
++      },
++    ],
+   },
+   {
+     title: "SYSTEM",
+-    items: [{ label: "Settings", path: "/settings", icon: "ÔÜÖ´©Å" }],
++    items: [
++      {
++        label: "Settings",
++        path: "/settings",
++        icon: "ÔÜÖ´©Å",
++        roles: ADMIN_ONLY,
++      },
++    ],
+   },
+ ];
+ 
+@@ -33,33 +108,68 @@ const baseItemClass =
+   "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150";
+ 
+ export default function Sidebar() {
++  const { role, profile } = useAuth();
++
++  if (!role) return null;
++
++  const canAccess = (roles: CRMRole[]) => roles.includes(role);
++
++  const hasStaffExpenseAccess =
++    role === "Administrator" ||
++    role === "Accounts" ||
++    profile?.can_access_staff_expenses === true;
++
++  const visibleSections = menuSections
++    .map((section) => ({
++      ...section,
++      items: section.items.filter((item) => canAccess(item.roles)),
++    }))
++    .filter((section) => section.items.length > 0);
++
++  const crmItems = [
++    {
++      label: "Leads",
++      path: "/leads",
++      icon: "­ƒÄ»",
++      roles: ADMIN_SALES,
++    },
++    {
++      label: "Follow-ups",
++      path: "/follow-ups",
++      icon: "­ƒô×",
++      roles: ADMIN_SALES,
++    },
++    {
++      label: "Clients",
++      path: "/clients",
++      icon: "­ƒæÑ",
++      roles: ALL_ROLES,
++    },
++    {
++      label: "Renewals",
++      path: "/renewals",
++      icon: "­ƒöä",
++      roles: ALL_ROLES,
++    },
++  ].filter((item) => canAccess(item.roles));
++
+   return (
+     <aside className="flex h-full min-h-0 w-64 max-w-[85vw] flex-col border-r border-gray-200 bg-white">
+-      {/* =================================================
+-          BRANDING
+-      ================================================= */}
+-
++      {/* BRANDING */}
+       <div className="flex h-16 shrink-0 items-center border-b border-gray-200 px-4 sm:px-5">
+         <div className="min-w-0">
+           <h1 className="text-xl font-bold leading-6 text-green-600">
+             Bharatrath
+           </h1>
+-
+           <p className="mt-0.5 whitespace-nowrap text-[10px] font-medium tracking-wide text-gray-500">
+             Everything Your Business Needs
+           </p>
+         </div>
+       </div>
+ 
+-      {/* =================================================
+-          NAVIGATION
+-      ================================================= */}
+-
++      {/* NAVIGATION */}
+       <nav className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2.5 py-3 sm:px-3">
+-        {/* =================================================
+-            DASHBOARD
+-        ================================================= */}
+-
++        {/* DASHBOARD */}
+         <NavLink
+           to="/"
+           end
+@@ -74,103 +184,41 @@ export default function Sidebar() {
+           <span className="flex w-5 shrink-0 items-center justify-center text-base">
+             ­ƒÅá
+           </span>
+-
+           <span className="truncate">Dashboard</span>
+         </NavLink>
+ 
+-        {/* =================================================
+-            CRM
+-        ================================================= */}
+-
+-        <div className="mb-4">
+-          <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-gray-400">
+-            CRM
+-          </p>
++        {/* CRM */}
++        {crmItems.length > 0 && (
++          <div className="mb-4">
++            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-gray-400">
++              CRM
++            </p>
+ 
+-          <div className="space-y-0.5">
+-            {/* Leads */}
+-
+-            <NavLink
+-              to="/leads"
+-              className={({ isActive }) =>
+-                `${baseItemClass} ${
+-                  isActive
+-                    ? "bg-green-50 font-medium text-green-700"
+-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+-                }`
+-              }
+-            >
+-              <span className="flex w-5 shrink-0 items-center justify-center text-base">
+-                ­ƒÄ»
+-              </span>
+-
+-              <span className="truncate">Leads</span>
+-            </NavLink>
+-
+-            {/* Follow-ups */}
+-
+-            <NavLink
+-              to="/follow-ups"
+-              className={({ isActive }) =>
+-                `${baseItemClass} ${
+-                  isActive
+-                    ? "bg-green-50 font-medium text-green-700"
+-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+-                }`
+-              }
+-            >
+-              <span className="flex w-5 shrink-0 items-center justify-center text-base">
+-                ­ƒô×
+-              </span>
+-
+-              <span className="truncate">Follow-ups</span>
+-            </NavLink>
+-
+-            {/* Clients */}
+-
+-            <NavLink
+-              to="/clients"
+-              className={({ isActive }) =>
+-                `${baseItemClass} ${
+-                  isActive
+-                    ? "bg-green-50 font-medium text-green-700"
+-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+-                }`
+-              }
+-            >
+-              <span className="flex w-5 shrink-0 items-center justify-center text-base">
+-                ­ƒæÑ
+-              </span>
+-
+-              <span className="truncate">Clients</span>
+-            </NavLink>
+-
+-            {/* Renewals */}
+-
+-            <NavLink
+-              to="/renewals"
+-              className={({ isActive }) =>
+-                `${baseItemClass} ${
+-                  isActive
+-                    ? "bg-green-50 font-medium text-green-700"
+-                    : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+-                }`
+-              }
+-            >
+-              <span className="flex w-5 shrink-0 items-center justify-center text-base">
+-                ­ƒöä
+-              </span>
+-
+-              <span className="truncate">Renewals</span>
+-            </NavLink>
++            <div className="space-y-0.5">
++              {crmItems.map((item) => (
++                <NavLink
++                  key={item.path}
++                  to={item.path}
++                  className={({ isActive }) =>
++                    `${baseItemClass} ${
++                      isActive
++                        ? "bg-green-50 font-medium text-green-700"
++                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
++                    }`
++                  }
++                >
++                  <span className="flex w-5 shrink-0 items-center justify-center text-base">
++                    {item.icon}
++                  </span>
++                  <span className="truncate">{item.label}</span>
++                </NavLink>
++              ))}
++            </div>
+           </div>
+-        </div>
+-
+-        {/* =================================================
+-            OTHER SECTIONS
+-        ================================================= */}
++        )}
+ 
+-        {menuSections.map((section) => (
++        {/* OTHER SECTIONS */}
++        {visibleSections.map((section) => (
+           <div key={section.title} className="mb-4">
+             <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-wider text-gray-400">
+               {section.title}
+@@ -192,19 +240,34 @@ export default function Sidebar() {
+                   <span className="flex w-5 shrink-0 items-center justify-center text-base">
+                     {item.icon}
+                   </span>
+-
+                   <span className="truncate">{item.label}</span>
+                 </NavLink>
+               ))}
++
++              {/* STAFF EXPENSES */}
++              {section.title === "STAFF HUB" && hasStaffExpenseAccess && (
++                <NavLink
++                  to="/staff-expenses"
++                  className={({ isActive }) =>
++                    `${baseItemClass} ${
++                      isActive
++                        ? "bg-green-50 font-medium text-green-700"
++                        : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
++                    }`
++                  }
++                >
++                  <span className="flex w-5 shrink-0 items-center justify-center text-base">
++                    ­ƒÆ¦
++                  </span>
++                  <span className="truncate">Staff Expenses</span>
++                </NavLink>
++              )}
+             </div>
+           </div>
+         ))}
+       </nav>
+ 
+-      {/* =================================================
+-          FOOTER
+-      ================================================= */}
+-
++      {/* FOOTER */}
+       <div className="shrink-0 border-t border-gray-200 px-4 py-2.5">
+         <p className="truncate text-[10px] text-gray-400">Bharatrath CRM</p>
+       </div>
+
+
+========== FILE: src/components/Header.tsx ==========
+
+diff --git a/src/components/Header.tsx b/src/components/Header.tsx
+index cbdb290..a116f7f 100644
+--- a/src/components/Header.tsx
++++ b/src/components/Header.tsx
+@@ -1,93 +1,57 @@
+ import { useEffect, useMemo, useRef, useState } from "react";
+ import { useNavigate } from "react-router-dom";
+-import { supabase } from "../lib/supabase";
+ 
++import { useAuth } from "../contexts/AuthContext";
+ import { getFollowUps, type FollowUp } from "../data/followUpStore";
+ 
+-type UserInfo = {
+-  name: string;
+-  email: string;
+-  initials: string;
+-  role: string;
+-};
+-
+ export default function Header() {
+   const navigate = useNavigate();
+ 
+-  const [user, setUser] = useState<UserInfo>({
+-    name: "User",
+-    email: "",
+-    initials: "U",
+-    role: "Sales",
+-  });
+-
+-  const [showMenu, setShowMenu] = useState(false);
+-  const [showNotifications, setShowNotifications] = useState(false);
+-  const [loggingOut, setLoggingOut] = useState(false);
+-
+-  const [followUps, setFollowUps] = useState<FollowUp[]>([]);
+-  const [loadingNotifications, setLoadingNotifications] = useState(false);
+-
+-  const menuRef = useRef<HTMLDivElement>(null);
+-  const notificationRef = useRef<HTMLDivElement>(null);
+-
+   /* =====================================================
+-     USER
++     AUTH CONTEXT
+   ===================================================== */
+ 
+-  useEffect(() => {
+-    const loadUser = async () => {
+-      const {
+-        data: { user },
+-      } = await supabase.auth.getUser();
+-
+-      if (!user) return;
+-
+-      const name =
+-        user.user_metadata?.full_name ||
+-        user.user_metadata?.name ||
+-        user.email?.split("@")[0] ||
+-        "User";
++  const { user: authUser, profile, role, signOut } = useAuth();
+ 
+-      const email = user.email || "";
++  const user = useMemo(() => {
++    const name =
++      profile?.full_name?.trim() ||
++      authUser?.user_metadata?.full_name ||
++      authUser?.user_metadata?.name ||
++      authUser?.email?.split("@")[0] ||
++      "User";
+ 
+-      const { data: profile } = await supabase
+-        .from("profiles")
+-        .select("role")
+-        .eq("id", user.id)
+-        .maybeSingle();
++    const email = profile?.email || authUser?.email || "";
+ 
+-      const role = profile?.role || "Sales";
+-
+-      const initials = name
++    const initials =
++      name
+         .split(" ")
+         .filter(Boolean)
+         .slice(0, 2)
+         .map((part: string) => part.charAt(0).toUpperCase())
+-        .join("");
+-
+-      setUser({
+-        name,
+-        email,
+-        initials: initials || "U",
+-        role,
+-      });
++        .join("") || "U";
++
++    return {
++      name,
++      email,
++      initials,
++      role: role || "",
+     };
++  }, [authUser, profile, role]);
+ 
+-    void loadUser();
++  /* =====================================================
++     LOCAL STATE
++  ===================================================== */
+ 
+-    const {
+-      data: { subscription },
+-    } = supabase.auth.onAuthStateChange((_event, session) => {
+-      if (!session?.user) return;
++  const [showMenu, setShowMenu] = useState(false);
++  const [showNotifications, setShowNotifications] = useState(false);
++  const [loggingOut, setLoggingOut] = useState(false);
+ 
+-      void loadUser();
+-    });
++  const [followUps, setFollowUps] = useState<FollowUp[]>([]);
++  const [loadingNotifications, setLoadingNotifications] = useState(false);
+ 
+-    return () => {
+-      subscription.unsubscribe();
+-    };
+-  }, []);
++  const menuRef = useRef<HTMLDivElement>(null);
++  const notificationRef = useRef<HTMLDivElement>(null);
+ 
+   /* =====================================================
+      LOAD NOTIFICATIONS
+@@ -225,9 +189,11 @@ export default function Header() {
+   ===================================================== */
+ 
+   const handleLogout = async () => {
++    if (loggingOut) return;
++
+     setLoggingOut(true);
+ 
+-    const { error } = await supabase.auth.signOut();
++    const { error } = await signOut();
+ 
+     if (error) {
+       console.error("Logout error:", error);
+@@ -235,7 +201,10 @@ export default function Header() {
+       return;
+     }
+ 
+-    window.location.href = "/login";
++    setShowMenu(false);
++    setShowNotifications(false);
++
++    navigate("/login", { replace: true });
+   };
+ 
+   /* =====================================================
+@@ -297,15 +266,12 @@ export default function Header() {
+     );
+   };
+ 
++  /* =====================================================
++     HEADER UI
++  ===================================================== */
++
+   return (
+     <header className="relative z-30 flex h-16 min-w-0 shrink-0 items-center border-b border-slate-200 bg-white px-3 sm:px-4 md:px-6">
+-      {/* =================================================
+-          HEADER CONTENT
+-
+-          On mobile the left side remains available for the
+-          menu button from DashboardLayout.
+-      ================================================= */}
+-
+       <div className="ml-12 flex min-w-0 flex-1 items-center justify-end sm:ml-0">
+         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 md:gap-4">
+           {/* =================================================
+

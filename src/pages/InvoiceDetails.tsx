@@ -969,7 +969,23 @@ export default function InvoiceDetails() {
             </p>
           )}
         </div>
+        {/* SALES PERSON */}
 
+        <div className="mt-4 rounded-lg border border-gray-300 px-5 py-3">
+          <p className="text-[11px] font-semibold uppercase text-gray-500">
+            Sales Person
+          </p>
+
+          <p className="mt-1 text-sm font-semibold text-gray-900">
+            {invoice.salesPersonName || "—"}
+          </p>
+
+          {invoice.salesPersonId && (
+            <p className="mt-1 text-xs text-gray-500">
+              ID: {invoice.salesPersonId}
+            </p>
+          )}
+        </div>
         {/* RELATED QUOTATION */}
 
         {(invoice.quotationId || invoice.quotationNumber) && (

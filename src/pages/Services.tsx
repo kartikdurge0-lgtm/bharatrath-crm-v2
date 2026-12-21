@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 
 import { type Service } from "../data/serviceStore";
 import { supabase } from "../lib/supabase";
+import { useAuth } from "../contexts/AuthContext";
 
 const PAGE_SIZE = 6;
 
@@ -64,6 +65,9 @@ function sortServicesLatestFirst(a: Service, b: Service): number {
 
 export default function Services() {
   const navigate = useNavigate();
+  const { role } = useAuth();
+
+  const canManageServices = role === "Administrator" || role === "Operations";
 
   const [services, setServices] = useState<Service[]>([]);
   const [search, setSearch] = useState("");
@@ -237,13 +241,15 @@ export default function Services() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => navigate("/add-service")}
-          className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 md:w-auto"
-        >
-          + Add Service
-        </button>
+        {canManageServices && (
+          <button
+            type="button"
+            onClick={() => navigate("/add-service")}
+            className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-green-700 md:w-auto"
+          >
+            + Add Service
+          </button>
+        )}
       </div>
 
       {/* =====================================================
@@ -515,15 +521,17 @@ export default function Services() {
                             View
                           </button>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigate(`/services/${service.id}/edit`)
-                            }
-                            className="rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-100"
-                          >
-                            Edit
-                          </button>
+                          {canManageServices && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/services/${service.id}/edit`)
+                              }
+                              className="rounded-lg border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-100"
+                            >
+                              Edit
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -613,13 +621,15 @@ export default function Services() {
               Try changing your search or filters.
             </p>
 
-            <button
-              type="button"
-              onClick={() => navigate("/add-service")}
-              className="mt-4 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
-            >
-              + Add Service
-            </button>
+            {canManageServices && (
+              <button
+                type="button"
+                onClick={() => navigate("/add-service")}
+                className="mt-4 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-700"
+              >
+                + Add Service
+              </button>
+            )}
           </div>
         )}
       </div>

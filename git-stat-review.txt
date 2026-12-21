@@ -1,0 +1,13 @@
+﻿ .gitignore                 |    9 +-
+ src/App.tsx                |    2 +
+ src/audio/soundManager.ts  |  264 ++++++++---
+ src/components/Sidebar.tsx |    1 +
+ src/data/invoiceStore.ts   |    6 +
+ src/pages/AuthCallback.tsx |  152 ++-----
+ src/pages/Clients.tsx      |   51 ++-
+ src/pages/DailyStatus.tsx  |   95 +++-
+ src/pages/FollowUps.tsx    |  268 ++++++-----
+ src/pages/Leads.tsx        | 1071 ++++++++++++++++----------------------------
+ src/pages/Settings.tsx     |  144 +++---
+ tsconfig.app.json          |    1 +
+ 12 files changed, 986 insertions(+), 1078 deletions(-)

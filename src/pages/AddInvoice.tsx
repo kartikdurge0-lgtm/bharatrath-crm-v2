@@ -683,6 +683,10 @@ export default function AddInvoice() {
 
         quotationNumber: quotation?.quotationNumber,
 
+        // Copy Sales Person from Quotation
+        salesPersonId: quotation?.salesPersonId,
+        salesPersonName: quotation?.salesPersonName,
+
         invoiceDate,
 
         dueDate: dueDate || undefined,

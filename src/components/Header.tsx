@@ -1,25 +1,47 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "../lib/supabase";
 
+import { useAuth } from "../contexts/AuthContext";
 import { getFollowUps, type FollowUp } from "../data/followUpStore";
-
-type UserInfo = {
-  name: string;
-  email: string;
-  initials: string;
-  role: string;
-};
 
 export default function Header() {
   const navigate = useNavigate();
 
-  const [user, setUser] = useState<UserInfo>({
-    name: "User",
-    email: "",
-    initials: "U",
-    role: "Sales",
-  });
+  /* =====================================================
+     AUTH CONTEXT
+  ===================================================== */
+
+  const { user: authUser, profile, role, signOut } = useAuth();
+
+  const user = useMemo(() => {
+    const name =
+      profile?.full_name?.trim() ||
+      authUser?.user_metadata?.full_name ||
+      authUser?.user_metadata?.name ||
+      authUser?.email?.split("@")[0] ||
+      "User";
+
+    const email = profile?.email || authUser?.email || "";
+
+    const initials =
+      name
+        .split(" ")
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part: string) => part.charAt(0).toUpperCase())
+        .join("") || "U";
+
+    return {
+      name,
+      email,
+      initials,
+      role: role || "",
+    };
+  }, [authUser, profile, role]);
+
+  /* =====================================================
+     LOCAL STATE
+  ===================================================== */
 
   const [showMenu, setShowMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -30,64 +52,6 @@ export default function Header() {
 
   const menuRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
-
-  /* =====================================================
-     USER
-  ===================================================== */
-
-  useEffect(() => {
-    const loadUser = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) return;
-
-      const name =
-        user.user_metadata?.full_name ||
-        user.user_metadata?.name ||
-        user.email?.split("@")[0] ||
-        "User";
-
-      const email = user.email || "";
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .maybeSingle();
-
-      const role = profile?.role || "Sales";
-
-      const initials = name
-        .split(" ")
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((part: string) => part.charAt(0).toUpperCase())
-        .join("");
-
-      setUser({
-        name,
-        email,
-        initials: initials || "U",
-        role,
-      });
-    };
-
-    void loadUser();
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user) return;
-
-      void loadUser();
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, []);
 
   /* =====================================================
      LOAD NOTIFICATIONS
@@ -225,9 +189,11 @@ export default function Header() {
   ===================================================== */
 
   const handleLogout = async () => {
+    if (loggingOut) return;
+
     setLoggingOut(true);
 
-    const { error } = await supabase.auth.signOut();
+    const { error } = await signOut();
 
     if (error) {
       console.error("Logout error:", error);
@@ -235,7 +201,10 @@ export default function Header() {
       return;
     }
 
-    window.location.href = "/login";
+    setShowMenu(false);
+    setShowNotifications(false);
+
+    navigate("/login", { replace: true });
   };
 
   /* =====================================================
@@ -297,15 +266,12 @@ export default function Header() {
     );
   };
 
+  /* =====================================================
+     HEADER UI
+  ===================================================== */
+
   return (
     <header className="relative z-30 flex h-16 min-w-0 shrink-0 items-center border-b border-slate-200 bg-white px-3 sm:px-4 md:px-6">
-      {/* =================================================
-          HEADER CONTENT
-
-          On mobile the left side remains available for the
-          menu button from DashboardLayout.
-      ================================================= */}
-
       <div className="ml-12 flex min-w-0 flex-1 items-center justify-end sm:ml-0">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3 md:gap-4">
           {/* =================================================

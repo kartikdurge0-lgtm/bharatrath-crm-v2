@@ -14,6 +14,11 @@ import {
 import { getServices } from "../data/serviceStore";
 import { getActiveClientsFromSupabase } from "../data/clientStore";
 
+import {
+  getActiveSalesPersons,
+  type SalesPerson,
+} from "../data/salesPersonStore";
+
 /* =========================================================
    CLIENT
 ========================================================= */
@@ -96,7 +101,27 @@ export default function EditInvoice() {
       mounted = false;
     };
   }, []);
+  useEffect(() => {
+    let mounted = true;
 
+    const loadSalesPersons = async () => {
+      try {
+        const persons = await getActiveSalesPersons();
+
+        if (mounted) {
+          setSalesPersons(persons);
+        }
+      } catch (error) {
+        console.error("Failed to load sales persons:", error);
+      }
+    };
+
+    void loadSalesPersons();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const invoice = loadedInvoice;
 
   /* =======================================================
@@ -119,6 +144,9 @@ export default function EditInvoice() {
 
   const [error, setError] = useState("");
 
+  const [salesPersons, setSalesPersons] = useState<SalesPerson[]>([]);
+  const [salesPersonId, setSalesPersonId] = useState("");
+
   /*
    * The invoice is loaded asynchronously from Supabase.
    * Form state must therefore be populated AFTER the invoice
@@ -136,6 +164,7 @@ export default function EditInvoice() {
     setItems(invoice.items || []);
     setTax(Number(invoice.tax) || 18);
     setNotes(invoice.notes || "");
+    setSalesPersonId(invoice.salesPersonId || "");
   }, [invoice]);
 
   /* =======================================================
@@ -480,6 +509,11 @@ export default function EditInvoice() {
       clientId: String(clientId),
 
       clientName,
+      salesPersonId: salesPersonId || undefined,
+      salesPersonName:
+        salesPersons.find(
+          (person) => String(person.id) === String(salesPersonId),
+        )?.name || undefined,
 
       invoiceDate,
 
@@ -604,6 +638,28 @@ export default function EditInvoice() {
                 readOnly
                 className="w-full rounded-lg border border-gray-300 bg-gray-50 px-4 py-3 text-sm text-gray-600"
               />
+            </div>
+
+            {/* SALES PERSON */}
+
+            <div>
+              <label className="mb-2 block text-sm font-medium text-gray-700">
+                Sales Person
+              </label>
+
+              <select
+                value={salesPersonId}
+                onChange={(event) => setSalesPersonId(event.target.value)}
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm"
+              >
+                <option value="">Select Sales Person</option>
+
+                {salesPersons.map((person) => (
+                  <option key={person.id} value={person.id}>
+                    {person.name}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* DATE */}

@@ -125,7 +125,7 @@ export default function DailyStatus() {
   const historyPageSize = 7;
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [meeting, setMeeting] = useState<MeetingRow | null>(null);
-  const [meetingTime, setMeetingTime] = useState("11:00");
+  const [meetingTime, setMeetingTime] = useState("9:30");
   const [agenda, setAgenda] = useState("Daily work planning");
   const [meetingNotes, setMeetingNotes] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
@@ -276,11 +276,11 @@ export default function DailyStatus() {
 
       const currentMeeting = (meetingData ?? null) as MeetingRow | null;
       setMeeting(currentMeeting);
-      setMeetingTime(
-        currentMeeting?.meeting_time
-          ? String(currentMeeting.meeting_time).slice(0, 5)
-          : "11:00",
-      );
+      const savedTime = currentMeeting?.meeting_time
+        ? String(currentMeeting.meeting_time).slice(0, 5)
+        : "09:30";
+
+      setMeetingTime(savedTime);
       setAgenda(currentMeeting?.agenda ?? "Daily work planning");
       setMeetingNotes(currentMeeting?.notes ?? "");
 

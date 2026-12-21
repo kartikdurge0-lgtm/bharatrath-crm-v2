@@ -1,0 +1,896 @@
+﻿diff --git a/src/App.tsx b/src/App.tsx
+index 9bc56db..ad6a5f5 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -58,6 +58,7 @@ import EditInvoice from "./pages/EditInvoice";
+ 
+ // Payments
+ import Payments from "./pages/Payments";
++import AccountingInvoices from "./pages/AccountingInvoices";
+ 
+ // Reports
+ import Reports from "./pages/Reports";
+@@ -202,6 +203,7 @@ function App() {
+             ================================================= */}
+ 
+             <Route path="/payments" element={<Payments />} />
++            <Route path="/accounting-invoices" element={<AccountingInvoices />} />
+ 
+             {/* =================================================
+                 REPORTS
+diff --git a/src/components/Sidebar.tsx b/src/components/Sidebar.tsx
+index 7754d94..4de763c 100644
+--- a/src/components/Sidebar.tsx
++++ b/src/components/Sidebar.tsx
+@@ -7,6 +7,7 @@ const menuSections = [
+       { label: "Quotations", path: "/quotations", icon: "­ƒôï" },
+       { label: "Invoices", path: "/invoices", icon: "­ƒº¥" },
+       { label: "Payments", path: "/payments", icon: "­ƒÆ░" },
++      { label: "Accounting Invoices", path: "/accounting-invoices", icon: "­ƒº¥" },
+     ],
+   },
+   {
+diff --git a/src/data/clientStore.ts b/src/data/clientStore.ts
+index cd3fe4c..3f0be8c 100644
+--- a/src/data/clientStore.ts
++++ b/src/data/clientStore.ts
+@@ -21,6 +21,14 @@ export type Client = {
+ 
+   address: string;
+ 
++  city?: string;
++
++  state?: string;
++
++  district?: string;
++
++  pincode?: string;
++
+   gst: string;
+ 
+   services: string;
+@@ -166,6 +174,14 @@ function normalizeClient(client: Partial<Client>): Client {
+ 
+     address: String(client.address ?? "").trim(),
+ 
++    city: String(client.city ?? "").trim(),
++
++    state: String(client.state ?? "").trim(),
++
++    district: String(client.district ?? "").trim(),
++
++    pincode: String(client.pincode ?? "").trim(),
++
+     gst: String(client.gst ?? "").trim(),
+ 
+     services: String(client.services ?? "").trim(),
+@@ -294,6 +310,14 @@ function getSupabaseClientData(client: Client) {
+ 
+     address: client.address || null,
+ 
++    city: client.city || null,
++
++    state: client.state || null,
++
++    district: client.district || null,
++
++    pincode: client.pincode || null,
++
+     gst_number: client.gst || null /*
+ 
+ ┬á ┬á ┬á\* Existing database structure uses notes for the
+@@ -335,6 +359,14 @@ type SupabaseClientRow = {
+ 
+   address?: string | null;
+ 
++  city?: string | null;
++
++  state?: string | null;
++
++  district?: string | null;
++
++  pincode?: string | null;
++
+   gst_number?: string | null;
+ 
+   notes?: string | null;
+@@ -358,6 +390,14 @@ function mapSupabaseClientRow(row: SupabaseClientRow): Client {
+ 
+     address: row.address || "",
+ 
++    city: row.city || "",
++
++    state: row.state || "",
++
++    district: row.district || "",
++
++    pincode: row.pincode || "",
++
+     gst: row.gst_number || "",
+ 
+     services: row.notes || "",
+@@ -374,7 +414,7 @@ async function loadAllSupabaseClients(): Promise<Client[]> {
+     .from("clients")
+ 
+     .select(
+-      "id, crm_client_id, company_name, contact_person, phone, email, address, gst_number, notes, status, is_archived",
++      "id, crm_client_id, company_name, contact_person, phone, email, address, city, state, district, pincode, gst_number, notes, status, is_archived",
+     )
+ 
+     .order("created_at", { ascending: false })
+@@ -406,7 +446,7 @@ async function loadClientByCrmId(
+     .from("clients")
+ 
+     .select(
+-      "id, crm_client_id, company_name, contact_person, phone, email, address, gst_number, notes, status, is_archived",
++      "id, crm_client_id, company_name, contact_person, phone, email, address, city, state, district, pincode, gst_number, notes, status, is_archived",
+     )
+ 
+     .eq("crm_client_id", normalizedId)
+@@ -1076,6 +1116,11 @@ export async function updateClient(updatedClient: Client): Promise<void> {
+ 
+       address: existingClient.address,
+ 
++      city: existingClient.city,
++      state: existingClient.state,
++      district: existingClient.district,
++      pincode: existingClient.pincode,
++
+       gst: existingClient.gst,
+ 
+       services: existingClient.services,
+@@ -1096,6 +1141,11 @@ export async function updateClient(updatedClient: Client): Promise<void> {
+ 
+       address: clientToSave.address,
+ 
++      city: clientToSave.city,
++      state: clientToSave.state,
++      district: clientToSave.district,
++      pincode: clientToSave.pincode,
++
+       gst: clientToSave.gst,
+ 
+       services: clientToSave.services,
+@@ -1224,6 +1274,11 @@ export async function addClient(client: Client): Promise<number> {
+ 
+       address: newClient.address,
+ 
++      city: newClient.city,
++      state: newClient.state,
++      district: newClient.district,
++      pincode: newClient.pincode,
++
+       gst: newClient.gst,
+ 
+       services: newClient.services,
+diff --git a/src/pages/AddClient.tsx b/src/pages/AddClient.tsx
+index f141cce..cfee968 100644
+--- a/src/pages/AddClient.tsx
++++ b/src/pages/AddClient.tsx
+@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
+ import type { FormEvent } from "react";
+ import { useNavigate, useSearchParams } from "react-router-dom";
+ import { playSound } from "../audio/soundManager";
+-
++import { INDIAN_STATES } from "../data/indianStates";
++import {
++  getIndiaPincodeData,
++  type IndiaPincodeRecord,
++} from "../data/indiaPincode";
+ import {
+   addClient,
+   archiveClient,
+@@ -35,6 +39,45 @@ export default function AddClient() {
+ 
+   const [address, setAddress] = useState("");
+ 
++  const [city, setCity] = useState("");
++
++  const [state, setState] = useState("");
++
++  const [district, setDistrict] = useState("");
++
++  const [pincode, setPincode] = useState("");
++  const [indiaPincodeRecords, setIndiaPincodeRecords] = useState<
++    IndiaPincodeRecord[]
++  >([]);
++
++  const availableDistricts = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter((item) => item.state === state)
++        .map((item) => item.district),
++    ),
++  ).sort();
++  const availablePincodes = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter((item) => item.state === state && item.district === district)
++        .map((item) => item.pincode),
++    ),
++  ).sort();
++
++  const availableCities = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter(
++          (item) =>
++            item.state === state &&
++            item.district === district &&
++            item.pincode === pincode,
++        )
++        .flatMap((item) => item.postOffices),
++    ),
++  ).sort();
++
+   const [gst, setGst] = useState("");
+ 
+   const [services, setServices] = useState("");
+@@ -47,6 +90,26 @@ export default function AddClient() {
+ 
+   const [saving, setSaving] = useState(false);
+ 
++  useEffect(() => {
++    let isMounted = true;
++
++    getIndiaPincodeData()
++      .then((data) => {
++        if (isMounted) {
++          setIndiaPincodeRecords(data);
++        }
++      })
++      .catch(() => {
++        if (isMounted) {
++          setIndiaPincodeRecords([]);
++        }
++      });
++
++    return () => {
++      isMounted = false;
++    };
++  }, []);
++
+   /* =======================================================
+      LOAD LEAD DATA
+   ======================================================= */
+@@ -374,6 +437,11 @@ export default function AddClient() {
+ 
+         address: trimmedAddress,
+ 
++        city: city.trim(),
++        state: state.trim(),
++        district: district.trim(),
++        pincode: pincode.trim(),
++
+         gst: trimmedGst,
+ 
+         services: trimmedServices || "Not Assigned",
+@@ -635,25 +703,144 @@ export default function AddClient() {
+               placeholder="example@company.com"
+             />
+ 
+-            {/* Address */}
+-
+-            <div className="min-w-0 md:col-span-2">
+-              <label
+-                htmlFor="client-address"
+-                className="mb-1.5 block text-sm font-medium text-gray-700"
+-              >
+-                Address
+-              </label>
+-
+-              <textarea
+-                id="client-address"
+-                value={address}
+-                onChange={(event) => setAddress(event.target.value)}
+-                rows={3}
+-                placeholder="Enter address"
+-                disabled={saving}
+-                className="min-h-[88px] w-full min-w-0 resize-y rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:px-4"
+-              />
++            {/* Address and Location */}
++
++            <div className="grid min-w-0 grid-cols-1 gap-4 md:col-span-2 md:grid-cols-2">
++              <div className="min-w-0">
++                <label
++                  htmlFor="client-address"
++                  className="mb-1.5 block text-sm font-medium text-gray-700"
++                >
++                  Address
++                </label>
++
++                <textarea
++                  id="client-address"
++                  value={address}
++                  onChange={(event) => setAddress(event.target.value)}
++                  rows={5}
++                  placeholder="Enter address"
++                  disabled={saving}
++                  className="min-h-[180px] w-full min-w-0 resize-y rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:px-4"
++                />
++              </div>
++
++              <div className="grid min-w-0 grid-cols-1 gap-4">
++                <div className="min-w-0">
++                  <label
++                    htmlFor="client-city"
++                    className="mb-1.5 block text-sm font-medium text-gray-700"
++                  >
++                    City
++                  </label>
++
++                  <input
++                    id="client-city"
++                    type="text"
++                    list="client-city-options"
++                    value={city}
++                    onChange={(event) => setCity(event.target.value)}
++                    placeholder="Enter or select city"
++                    disabled={saving}
++                    className="h-10 w-full min-w-0 rounded-lg border border-gray-300 px-3.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:h-11 sm:px-4"
++                  />
++
++                  <datalist id="client-city-options">
++                    {availableCities.map((item) => (
++                      <option key={item} value={item} />
++                    ))}
++                  </datalist>
++                </div>
++
++                <div className="min-w-0">
++                  <label
++                    htmlFor="client-district"
++                    className="mb-1.5 block text-sm font-medium text-gray-700"
++                  >
++                    District
++                  </label>
++
++                  <select
++                    id="client-district"
++                    value={district}
++                    onChange={(event) => {
++                      setDistrict(event.target.value);
++                      setPincode("");
++                      setCity("");
++                    }}
++                    disabled={saving || !state}
++                    className="h-10 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:h-11 sm:px-4"
++                  >
++                    <option value="">Select District</option>
++                    {availableDistricts.map((item) => (
++                      <option key={item} value={item}>
++                        {item}
++                      </option>
++                    ))}
++                  </select>
++                </div>
++
++                <div className="min-w-0">
++                  <label
++                    htmlFor="client-state"
++                    className="mb-1.5 block text-sm font-medium text-gray-700"
++                  >
++                    State / Union Territory
++                  </label>
++
++                  <select
++                    id="client-state"
++                    value={state}
++                    onChange={(event) => {
++                      setState(event.target.value);
++                      setDistrict("");
++                      setPincode("");
++                      setCity("");
++                    }}
++                    disabled={saving}
++                    className="h-10 w-full min-w-0 rounded-lg border border-gray-300 bg-white px-3.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:h-11 sm:px-4"
++                  >
++                    <option value="">Select State / UT</option>
++                    {INDIAN_STATES.map((item) => (
++                      <option key={item} value={item}>
++                        {item}
++                      </option>
++                    ))}
++                  </select>
++                </div>
++
++                <div className="min-w-0">
++                  <label
++                    htmlFor="client-pincode"
++                    className="mb-1.5 block text-sm font-medium text-gray-700"
++                  >
++                    PIN Code
++                  </label>
++
++                  <input
++                    id="client-pincode"
++                    type="text"
++                    inputMode="numeric"
++                    maxLength={6}
++                    list="client-pincode-options"
++                    value={pincode}
++                    onChange={(event) => {
++                      const value = event.target.value.replace(/\D/g, "");
++                      setPincode(value);
++                      setCity("");
++                    }}
++                    placeholder="Enter or select PIN Code"
++                    disabled={saving}
++                    className="h-10 w-full min-w-0 rounded-lg border border-gray-300 px-3.5 text-sm outline-none transition focus:border-green-500 focus:ring-1 focus:ring-green-500 disabled:cursor-not-allowed disabled:bg-gray-50 sm:h-11 sm:px-4"
++                  />
++
++                  <datalist id="client-pincode-options">
++                    {availablePincodes.map((item) => (
++                      <option key={item} value={item} />
++                    ))}
++                  </datalist>
++                </div>
++              </div>
+             </div>
+           </div>
+         </section>
+diff --git a/src/pages/ClientDetails.tsx b/src/pages/ClientDetails.tsx
+index c614898..9256a4e 100644
+--- a/src/pages/ClientDetails.tsx
++++ b/src/pages/ClientDetails.tsx
+@@ -387,6 +387,54 @@ export default function ClientDetails() {
+               </p>
+             </div>
+ 
++            {/* City */}
++
++            <div className="min-w-0">
++              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
++                City
++              </p>
++
++              <p className="mt-1 break-words text-sm text-slate-700">
++                {client.city || "—"}
++              </p>
++            </div>
++
++            {/* State */}
++
++            <div className="min-w-0">
++              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
++                State
++              </p>
++
++              <p className="mt-1 break-words text-sm text-slate-700">
++                {client.state || "-"}
++              </p>
++            </div>
++
++            {/* District */}
++
++            <div className="min-w-0">
++              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
++                District
++              </p>
++
++              <p className="mt-1 break-words text-sm text-slate-700">
++                {client.district || "—"}
++              </p>
++            </div>
++
++            {/* PIN Code */}
++
++            <div className="min-w-0">
++              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">
++                PIN Code
++              </p>
++
++              <p className="mt-1 break-words text-sm text-slate-700">
++                {client.pincode || "—"}
++              </p>
++            </div>
++
+             {/* Address */}
+ 
+             <div className="min-w-0 sm:col-span-2">
+diff --git a/src/pages/Clients.tsx b/src/pages/Clients.tsx
+index 6eb28f6..75daf4f 100644
+--- a/src/pages/Clients.tsx
++++ b/src/pages/Clients.tsx
+@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
+ 
+ import { getActiveClientsFromSupabase, type Client } from "../data/clientStore";
+ import Pagination from "../components/Pagination";
++import { INDIAN_STATES } from "../data/indianStates";
+ 
+ const PAGE_SIZE = 6;
+ 
+@@ -35,6 +36,7 @@ export default function Clients() {
+   const [clients, setClients] = useState<Client[]>([]);
+   const [search, setSearch] = useState("");
+   const [statusFilter, setStatusFilter] = useState("all");
++  const [stateFilter, setStateFilter] = useState("all");
+   const [currentPage, setCurrentPage] = useState(1);
+ 
+   /* =================================================
+@@ -134,7 +136,13 @@ export default function Clients() {
+         const matchesStatus =
+           statusFilter === "all" || status === statusFilter.toLowerCase();
+ 
+-        return matchesSearch && matchesStatus;
++        const clientState = (client.state || "").trim().toLowerCase();
++
++        const matchesState =
++          stateFilter === "all" ||
++          clientState === stateFilter.trim().toLowerCase();
++
++        return matchesSearch && matchesStatus && matchesState;
+       })
+       .sort((a, b) => {
+         /*
+@@ -158,7 +166,7 @@ export default function Clients() {
+           sensitivity: "base",
+         });
+       });
+-  }, [clients, search, statusFilter]);
++  }, [clients, search, statusFilter, stateFilter]);
+ 
+   /* =================================================
+      RESET PAGE WHEN FILTER CHANGES
+@@ -166,7 +174,7 @@ export default function Clients() {
+ 
+   useEffect(() => {
+     setCurrentPage(1);
+-  }, [search, statusFilter]);
++  }, [search, statusFilter, stateFilter]);
+ 
+   /* =================================================
+      PAGINATION
+@@ -251,11 +259,11 @@ export default function Clients() {
+       </div>
+ 
+       {/* =================================================
+-          SEARCH & FILTER
+-      ================================================= */}
++    SEARCH & FILTER
++================================================= */}
+ 
+       <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+-        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_200px]">
++        <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_180px_220px]">
+           {/* Search */}
+ 
+           <div className="min-w-0">
+@@ -287,15 +295,35 @@ export default function Clients() {
+               onChange={(event) => setStatusFilter(event.target.value)}
+               className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-700 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100 sm:h-11 sm:px-4"
+             >
+-              <option value="all">All Status</option>
+-
++              <option value="all">Client Status</option>
+               <option value="active">Active</option>
+-
+               <option value="pending">Pending</option>
+-
+               <option value="inactive">Inactive</option>
+             </select>
+           </div>
++
++          {/* State */}
++
++          <div className="min-w-0">
++            <label htmlFor="client-state-filter" className="sr-only">
++              Filter by state
++            </label>
++
++            <select
++              id="client-state-filter"
++              value={stateFilter}
++              onChange={(event) => setStateFilter(event.target.value)}
++              className="h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-700 outline-none focus:border-slate-500 focus:ring-2 focus:ring-slate-100 sm:h-11 sm:px-4"
++            >
++              <option value="all">All States</option>
++
++              {INDIAN_STATES.map((item) => (
++                <option key={item} value={item}>
++                  {item}
++                </option>
++              ))}
++            </select>
++          </div>
+         </div>
+       </div>
+ 
+@@ -312,12 +340,13 @@ export default function Clients() {
+           {filteredClients.length === 1 ? "client" : "clients"}
+         </p>
+ 
+-        {search || statusFilter !== "all" ? (
++        {search || statusFilter !== "all" || stateFilter !== "all" ? (
+           <button
+             type="button"
+             onClick={() => {
+               setSearch("");
+               setStatusFilter("all");
++              setStateFilter("all");
+             }}
+             className="shrink-0 text-xs font-medium text-slate-600 underline underline-offset-2 hover:text-slate-900 sm:text-sm"
+           >
+diff --git a/src/pages/EditClient.tsx b/src/pages/EditClient.tsx
+index d5c9f01..d76801b 100644
+--- a/src/pages/EditClient.tsx
++++ b/src/pages/EditClient.tsx
+@@ -1,5 +1,10 @@
+ import { useCallback, useEffect, useState } from "react";
+ import { useNavigate, useParams } from "react-router-dom";
++import { INDIAN_STATES } from "../data/indianStates";
++import {
++  getIndiaPincodeData,
++  type IndiaPincodeRecord,
++} from "../data/indiaPincode";
+ 
+ import {
+   getClientByIdFromSupabase,
+@@ -16,6 +21,41 @@ export default function EditClient() {
+   const [loading, setLoading] = useState(true);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState("");
++  const [indiaPincodeRecords, setIndiaPincodeRecords] = useState<
++    IndiaPincodeRecord[]
++  >([]);
++  const availableDistricts = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter((item) => item.state === (client?.state || ""))
++        .map((item) => item.district),
++    ),
++  ).sort();
++
++  const availablePincodes = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter(
++          (item) =>
++            item.state === (client?.state || "") &&
++            item.district === (client?.district || ""),
++        )
++        .map((item) => item.pincode),
++    ),
++  ).sort();
++
++  const availableCities = Array.from(
++    new Set(
++      indiaPincodeRecords
++        .filter(
++          (item) =>
++            item.state === (client?.state || "") &&
++            item.district === (client?.district || "") &&
++            item.pincode === (client?.pincode || ""),
++        )
++        .flatMap((item) => item.postOffices),
++    ),
++  ).sort();
+ 
+   /* =================================================
+      LOAD CLIENT
+@@ -52,6 +92,25 @@ export default function EditClient() {
+   useEffect(() => {
+     void loadClient();
+   }, [loadClient]);
++  useEffect(() => {
++    let isMounted = true;
++
++    getIndiaPincodeData()
++      .then((data) => {
++        if (isMounted) {
++          setIndiaPincodeRecords(data);
++        }
++      })
++      .catch(() => {
++        if (isMounted) {
++          setIndiaPincodeRecords([]);
++        }
++      });
++
++    return () => {
++      isMounted = false;
++    };
++  }, []);
+ 
+   /* =================================================
+      REFRESH WHEN PAGE BECOMES VISIBLE
+@@ -169,6 +228,12 @@ export default function EditClient() {
+ 
+     const address = client.address.trim();
+ 
++    const city = (client.city || "").trim();
++
++    const state = (client.state || "").trim();
++
++    const pincode = (client.pincode || "").trim();
++
+     const gst = client.gst.trim().toUpperCase();
+ 
+     const services = client.services.trim();
+@@ -309,6 +374,12 @@ export default function EditClient() {
+ 
+       address,
+ 
++      city,
++
++      state,
++
++      pincode,
++
+       gst,
+ 
+       services: services || "Not Assigned",
+@@ -513,27 +584,152 @@ export default function EditClient() {
+             />
+           </div>
+ 
+-          {/* =================================================
+-              ADDRESS
+-          ================================================= */}
+-
+-          <div className="min-w-0 md:col-span-2">
+-            <label
+-              htmlFor="client-address"
+-              className="mb-1.5 block text-sm font-medium text-gray-700"
+-            >
+-              Address
+-            </label>
+-
+-            <textarea
+-              id="client-address"
+-              rows={3}
+-              value={client.address}
+-              onChange={(event) => handleChange("address", event.target.value)}
+-              disabled={saving}
+-              autoComplete="street-address"
+-              className="min-h-[88px] w-full min-w-0 resize-y rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:cursor-not-allowed disabled:bg-gray-50 sm:px-4"
+-            />
++          {/* ADDRESS AND LOCATION */}
++
++          <div className="grid min-w-0 grid-cols-1 gap-4 md:col-span-2 md:grid-cols-2">
++            {/* Address */}
++
++            <div className="min-w-0">
++              <label
++                htmlFor="client-address"
++                className="mb-1.5 block text-sm font-medium text-gray-700"
++              >
++                Address
++              </label>
++
++              <textarea
++                id="client-address"
++                rows={5}
++                value={client.address}
++                onChange={(event) =>
++                  handleChange("address", event.target.value)
++                }
++                disabled={saving}
++                autoComplete="street-address"
++                className="min-h-[180px] w-full min-w-0 resize-y rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:cursor-not-allowed disabled:bg-gray-50 sm:px-4"
++              />
++            </div>
++
++            {/* City, State and PIN */}
++
++            <div className="grid min-w-0 grid-cols-1 gap-4">
++              <div className="min-w-0">
++                <label
++                  htmlFor="client-city"
++                  className="mb-1.5 block text-sm font-medium text-gray-700"
++                >
++                  City
++                </label>
++
++                <input
++                  id="client-city"
++                  list="client-city-options"
++                  type="text"
++                  value={client.city || ""}
++                  onChange={(event) => handleChange("city", event.target.value)}
++                  disabled={saving}
++                  placeholder="Enter city"
++                  className="h-10 w-full rounded-lg border border-gray-300 px-3.5 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:bg-gray-50 sm:h-11"
++                />
++                <datalist id="client-city-options">
++                  {availableCities.map((item) => (
++                    <option key={item} value={item} />
++                  ))}
++                </datalist>
++              </div>
++
++              <div className="min-w-0">
++                <label
++                  htmlFor="client-district"
++                  className="mb-1.5 block text-sm font-medium text-gray-700"
++                >
++                  District
++                </label>
++
++                <select
++                  id="client-district"
++                  value={client.district || ""}
++                  onChange={(event) => {
++                    handleChange("district", event.target.value);
++                    handleChange("pincode", "");
++                    handleChange("city", "");
++                  }}
++                  disabled={saving || !client.state}
++                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3.5 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:bg-gray-50 sm:h-11"
++                >
++                  <option value="">Select District</option>
++
++                  {availableDistricts.map((item) => (
++                    <option key={item} value={item}>
++                      {item}
++                    </option>
++                  ))}
++                </select>
++              </div>
++
++              <div className="min-w-0">
++                <label
++                  htmlFor="client-state"
++                  className="mb-1.5 block text-sm font-medium text-gray-700"
++                >
++                  State / Union Territory
++                </label>
++
++                <select
++                  id="client-state"
++                  value={client.state || ""}
++                  onChange={(event) => {
++                    handleChange("state", event.target.value);
++                    handleChange("district", "");
++                    handleChange("pincode", "");
++                    handleChange("city", "");
++                  }}
++                  disabled={saving}
++                  className="h-10 w-full rounded-lg border border-gray-300 bg-white px-3.5 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:bg-gray-50 sm:h-11"
++                >
++                  <option value="">Select State / UT</option>
++
++                  {INDIAN_STATES.map((item) => (
++                    <option key={item} value={item}>
++                      {item}
++                    </option>
++                  ))}
++                </select>
++              </div>
++
++              <div className="min-w-0">
++                <label
++                  htmlFor="client-pincode"
++                  className="mb-1.5 block text-sm font-medium text-gray-700"
++                >
++                  PIN Code
++                </label>
++
++                <input
++                  id="client-pincode"
++                  type="text"
++                  inputMode="numeric"
++                  maxLength={6}
++                  list="client-pincode-options"
++                  value={client.pincode || ""}
++                  onChange={(event) =>
++                    handleChange(
++                      "pincode",
++                      event.target.value.replace(/\D/g, ""),
++                    )
++                  }
++                  disabled={saving}
++                  placeholder="Enter or select PIN Code"
++                  className="h-10 w-full rounded-lg border border-gray-300 px-3.5 text-sm outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100 disabled:bg-gray-50 sm:h-11"
++                />
++
++                <datalist id="client-pincode-options">
++                  {availablePincodes.map((item) => (
++                    <option key={item} value={item} />
++                  ))}
++                </datalist>
++              </div>
++            </div>
+           </div>
+ 
+           {/* =================================================

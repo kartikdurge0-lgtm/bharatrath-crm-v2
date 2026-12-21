@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { useAuth } from "../contexts/AuthContext";
 
 type Service = {
   id: number;
@@ -34,6 +35,9 @@ function getRenewalIntervalLabel(months: number | null | undefined): string {
 export default function ServiceDetails() {
   const { serviceId } = useParams<{ serviceId: string }>();
   const navigate = useNavigate();
+  const { role } = useAuth();
+
+  const canManageServices = role === "Administrator" || role === "Operations";
 
   const [service, setService] = useState<Service | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,7 +97,7 @@ export default function ServiceDetails() {
   }, [serviceId]);
 
   useEffect(() => {
-    loadService();
+    void loadService();
   }, [loadService]);
 
   const displayServiceId = service
@@ -101,7 +105,7 @@ export default function ServiceDetails() {
     : serviceId || "";
 
   async function handleStatusChange() {
-    if (!service) return;
+    if (!service || !canManageServices) return;
 
     const newStatus = !service.is_active;
     const action = newStatus ? "activate" : "deactivate";
@@ -130,10 +134,10 @@ export default function ServiceDetails() {
   }
 
   async function handleDelete() {
-    if (!service) return;
+    if (!service || !canManageServices) return;
 
     const confirmed = window.confirm(
-      `This service will be deactivated instead of permanently deleted.\n\nDo you want to continue?`,
+      "This service will be deactivated instead of permanently deleted.\n\nDo you want to continue?",
     );
 
     if (!confirmed) return;
@@ -194,6 +198,7 @@ export default function ServiceDetails() {
 
   const price = Number(service.default_price ?? 0);
   const statusText = service.is_active ? "Active" : "Inactive";
+
   const renewalInterval = getRenewalIntervalLabel(
     service.renewal_interval_months,
   );
@@ -216,13 +221,15 @@ export default function ServiceDetails() {
             ← Back
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigate(`/services/${displayServiceId}/edit`)}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
-          >
-            Edit Service
-          </button>
+          {canManageServices && (
+            <button
+              type="button"
+              onClick={() => navigate(`/services/${displayServiceId}/edit`)}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-white hover:bg-blue-700"
+            >
+              Edit Service
+            </button>
+          )}
         </div>
       </div>
 
@@ -255,7 +262,6 @@ export default function ServiceDetails() {
           </h3>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {/* SERVICE NAME */}
             <div>
               <p className="text-sm text-gray-500">Service Name</p>
               <p className="mt-1 font-medium text-gray-900">
@@ -263,7 +269,6 @@ export default function ServiceDetails() {
               </p>
             </div>
 
-            {/* BILLING TYPE */}
             <div>
               <p className="text-sm text-gray-500">Billing Type</p>
               <p className="mt-1 font-medium text-gray-900">
@@ -271,7 +276,6 @@ export default function ServiceDetails() {
               </p>
             </div>
 
-            {/* RENEWAL INTERVAL */}
             <div>
               <p className="text-sm text-gray-500">Renewal Interval</p>
               <p className="mt-1 font-medium text-gray-900">
@@ -279,7 +283,6 @@ export default function ServiceDetails() {
               </p>
             </div>
 
-            {/* PRICE */}
             <div>
               <p className="text-sm text-gray-500">Default Price</p>
               <p className="mt-1 font-semibold text-gray-900">
@@ -287,7 +290,6 @@ export default function ServiceDetails() {
               </p>
             </div>
 
-            {/* STATUS */}
             <div>
               <p className="text-sm text-gray-500">Status</p>
               <p
@@ -333,36 +335,38 @@ export default function ServiceDetails() {
           </div>
         </div>
 
-        {/* ACTIONS */}
-        <div className="flex flex-wrap gap-3 border-t border-gray-200 p-6">
-          <button
-            type="button"
-            onClick={handleStatusChange}
-            className={`rounded-lg px-4 py-2 text-white ${
-              service.is_active
-                ? "bg-orange-500 hover:bg-orange-600"
-                : "bg-green-600 hover:bg-green-700"
-            }`}
-          >
-            {service.is_active ? "Deactivate Service" : "Activate Service"}
-          </button>
+        {/* MANAGEMENT ACTIONS */}
+        {canManageServices && (
+          <div className="flex flex-wrap gap-3 border-t border-gray-200 p-6">
+            <button
+              type="button"
+              onClick={handleStatusChange}
+              className={`rounded-lg px-4 py-2 text-white ${
+                service.is_active
+                  ? "bg-orange-500 hover:bg-orange-600"
+                  : "bg-green-600 hover:bg-green-700"
+              }`}
+            >
+              {service.is_active ? "Deactivate Service" : "Activate Service"}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => navigate(`/services/${displayServiceId}/edit`)}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50"
-          >
-            Edit
-          </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/services/${displayServiceId}/edit`)}
+              className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-gray-700 hover:bg-gray-50"
+            >
+              Edit
+            </button>
 
-          <button
-            type="button"
-            onClick={handleDelete}
-            className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
-          >
-            Delete Service
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+            >
+              Delete Service
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

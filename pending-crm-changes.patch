@@ -1,0 +1,1170 @@
+diff --git a/src/audio/soundManager.ts b/src/audio/soundManager.ts
+index 499443b..5cf6741 100644
+--- a/src/audio/soundManager.ts
++++ b/src/audio/soundManager.ts
+@@ -132,37 +132,44 @@ function getPreferredVoice(text: string): SpeechSynthesisVoice | undefined {
+   }
+ 
+   const voices = window.speechSynthesis.getVoices();
+-
+-  // Select a voice according to the script/language of the text.
+   const containsHindi = /[\u0900-\u097F]/.test(text);
+ 
+-  const preferredNames = [
+-    "female",
+-    "woman",
++  const femaleNames = [
++    "heera",
+     "swara",
+     "neerja",
+-    "heera",
+     "priya",
+     "veena",
+     "lekha",
++    "female",
++    "woman",
+   ];
+ 
+-  const matchingVoices = voices.filter((voice) =>
+-    containsHindi ? /^hi(-|_)/i.test(voice.lang) : /^en-in$/i.test(voice.lang),
++  const languageVoices = voices.filter((voice) =>
++    containsHindi ? /^hi(-|_)/i.test(voice.lang) : /^en(-|_)/i.test(voice.lang),
+   );
+ 
+-  return (
+-    matchingVoices.find((voice) =>
+-      preferredNames.some((name) => voice.name.toLowerCase().includes(name)),
+-    ) ??
+-    matchingVoices[0] ??
+-    voices.find((voice) =>
+-      containsHindi
+-        ? voice.lang.toLowerCase().startsWith("hi")
+-        : voice.lang.toLowerCase().startsWith("en"),
+-    ) ??
+-    voices[0]
++  const indianVoices = languageVoices.filter((voice) =>
++    containsHindi
++      ? /^hi(-IN|_IN)?$/i.test(voice.lang)
++      : /^en(-IN|_IN)$/i.test(voice.lang),
+   );
++
++  const preferredVoices = indianVoices.length ? indianVoices : languageVoices;
++
++  const femaleVoice = preferredVoices.find((voice) =>
++    femaleNames.some((name) => voice.name.toLowerCase().includes(name)),
++  );
++
++  const selectedVoice = femaleVoice || preferredVoices[0] || voices[0];
++
++  console.info("[CRM Speech] Selected voice:", {
++    name: selectedVoice?.name,
++    language: selectedVoice?.lang,
++    femaleMatch: femaleVoice ? true : false,
++  });
++
++  return selectedVoice;
+ }
+ 
+ function removePendingVoiceListener(): void {
+diff --git a/src/data/clientStore.ts b/src/data/clientStore.ts
+index 3f0be8c..ae7143b 100644
+--- a/src/data/clientStore.ts
++++ b/src/data/clientStore.ts
+@@ -2,6 +2,18 @@ import { createActivityLog } from "./activityLogStore";
+ 
+ import { supabase } from "../lib/supabase";
+ 
++import { queueNotificationEvent } from "./notificationEventStore";
++
++async function notifyClientEvent(
++  event: Parameters<typeof queueNotificationEvent>[0],
++): Promise<void> {
++  try {
++    await queueNotificationEvent(event);
++  } catch (error) {
++    console.warn("Client notification could not be queued:", error);
++  }
++}
++
+ /* =========================================================
+ 
+    CLIENT TYPE
+@@ -1155,6 +1167,14 @@ export async function updateClient(updatedClient: Client): Promise<void> {
+       archived: clientToSave.archived ?? false,
+     },
+   });
++  await notifyClientEvent({
++    module: "clients",
++    action: "updated",
++    title: "Client Updated",
++    message: `Client updated: ${clientToSave.company}`,
++    related_entity_type: "client",
++    related_entity_id: clientToSave.id,
++  });
+ }
+ 
+ /* =========================================================
+@@ -1290,7 +1310,14 @@ export async function addClient(client: Client): Promise<number> {
+       supabaseClientId: databaseId,
+     },
+   });
+-
++  await notifyClientEvent({
++    module: "clients",
++    action: "created",
++    title: "New Client Created",
++    message: `New client created: ${newClient.company}`,
++    related_entity_type: "client",
++    related_entity_id: newClient.id,
++  });
+   return databaseId;
+ }
+ 
+@@ -1343,6 +1370,14 @@ export async function archiveClient(id: string): Promise<void> {
+     old_data: { archived: false, status: existingClient.status },
+     new_data: { archived: true, status: existingClient.status },
+   });
++  await notifyClientEvent({
++    module: "clients",
++    action: "archived",
++    title: "Client Archived",
++    message: `Client archived: ${existingClient.company}`,
++    related_entity_type: "client",
++    related_entity_id: existingClient.id,
++  });
+ }
+ 
+ /* =========================================================
+@@ -1400,6 +1435,14 @@ export async function restoreClient(id: string): Promise<void> {
+     old_data: { archived: true },
+     new_data: { archived: false },
+   });
++  await notifyClientEvent({
++    module: "clients",
++    action: "restored",
++    title: "Client Restored",
++    message: `Client restored: ${existingClient.company}`,
++    related_entity_type: "client",
++    related_entity_id: existingClient.id,
++  });
+ }
+ 
+ /* =========================================================
+diff --git a/src/data/followUpStore.ts b/src/data/followUpStore.ts
+index a5a1eb2..a314773 100644
+--- a/src/data/followUpStore.ts
++++ b/src/data/followUpStore.ts
+@@ -2,6 +2,8 @@ import { supabase } from "../lib/supabase";
+ 
+ import { getClientById } from "./clientStore";
+ 
++import { queueNotificationEvent } from "./notificationEventStore";
++
+ /* =========================================================
+ 
+    TYPES
+@@ -213,7 +215,15 @@ async function logActivity({
+     console.error("Follow-up activity log exception:", error);
+   }
+ }
+-
++async function notifyFollowUpEvent(
++  event: Parameters<typeof queueNotificationEvent>[0],
++): Promise<void> {
++  try {
++    await queueNotificationEvent(event);
++  } catch (error) {
++    console.warn("Follow-up notification could not be queued:", error);
++  }
++}
+ /* =========================================================
+ 
+    ID HELPERS
+@@ -1165,7 +1175,18 @@ export async function addFollowUp(
+       status: createdFollowUp.status,
+     },
+   });
+-
++  await notifyFollowUpEvent({
++    module: "followups",
++    action: "created",
++    title: "New Follow-up Created",
++    message: `Follow-up created for ${
++      createdFollowUp.clientName || createdFollowUp.relatedName || "record"
++    }. Purpose: ${createdFollowUp.purpose || "General"}. Date: ${
++      createdFollowUp.followUpDate
++    }. Priority: ${createdFollowUp.priority}.`,
++    related_entity_type: "follow_up",
++    related_entity_id: createdFollowUp.id,
++  });
+   return createdFollowUp;
+ }
+ 
+@@ -1464,7 +1485,36 @@ async function updateFollowUpInternal(
+       notes: updatedFollowUp.notes,
+     },
+   });
+-
++  const notificationAction =
++    updates.isArchived === true
++      ? "archived"
++      : updates.isArchived === false
++        ? "restored"
++        : existing.status !== updatedFollowUp.status
++          ? updatedFollowUp.status === "Completed"
++            ? "completed"
++            : "status_changed"
++          : "updated";
++
++  const notificationTitle =
++    notificationAction === "archived"
++      ? "Follow-up Archived"
++      : notificationAction === "restored"
++        ? "Follow-up Restored"
++        : notificationAction === "completed"
++          ? "Follow-up Completed"
++          : notificationAction === "status_changed"
++            ? "Follow-up Reopened"
++            : "Follow-up Updated";
++
++  await notifyFollowUpEvent({
++    module: "followups",
++    action: notificationAction,
++    title: notificationTitle,
++    message: `${updatedFollowUp.clientName || updatedFollowUp.relatedName || "Follow-up"} — ${updatedFollowUp.purpose || "General"}. Status: ${existing.status} → ${updatedFollowUp.status}.`,
++    related_entity_type: "follow_up",
++    related_entity_id: updatedFollowUp.id,
++  });
+   return updatedFollowUp;
+ }
+ 
+diff --git a/src/data/leadStore.ts b/src/data/leadStore.ts
+index 3fa8cb3..4eea1b3 100644
+--- a/src/data/leadStore.ts
++++ b/src/data/leadStore.ts
+@@ -2,6 +2,8 @@ import { supabase } from "../lib/supabase";
+ 
+ import { createActivityLog } from "./activityLogStore";
+ 
++import { queueNotificationEvent } from "./notificationEventStore";
++
+ /* =========================================================
+ 
+    LEAD TYPES
+@@ -274,7 +276,15 @@ function databaseSalesPersonId(displayId: string): number | null {
+ 
+   return Number.isFinite(id) ? id : null;
+ }
+-
++async function notifyLeadEvent(
++  event: Parameters<typeof queueNotificationEvent>[0],
++): Promise<void> {
++  try {
++    await queueNotificationEvent(event);
++  } catch (error) {
++    console.warn("Lead notification could not be queued:", error);
++  }
++}
+ /* =========================================================
+ 
+    CLIENT CONVERSION HELPERS
+@@ -873,6 +883,15 @@ export async function addLead(lead: Lead): Promise<Lead> {
+     },
+   });
+ 
++  await notifyLeadEvent({
++    module: "leads",
++    action: "created",
++    title: "New Lead Created",
++    message: `New lead created: ${createdLead.companyName || "Lead"}`,
++    related_entity_type: "lead",
++    related_entity_id: createdLead.id,
++  });
++
+   return createdLead;
+ }
+ 
+@@ -1365,7 +1384,19 @@ export async function updateLead(
+       lostReason: updatedLead.lostReason,
+     },
+   });
+-
++  const leadStatusChanged =
++    updates.status !== undefined && updates.status !== existingLead.status;
++
++  await notifyLeadEvent({
++    module: "leads",
++    action: leadStatusChanged ? "status_changed" : "updated",
++    title: leadStatusChanged ? "Lead Status Changed" : "Lead Updated",
++    message: leadStatusChanged
++      ? `Lead ${updatedLead.companyName}: ${existingLead.status} → ${updatedLead.status}`
++      : `Lead updated: ${updatedLead.companyName}`,
++    related_entity_type: "lead",
++    related_entity_id: updatedLead.id,
++  });
+   return updatedLead;
+ }
+ 
+@@ -1596,7 +1627,14 @@ export async function deleteLead(id: string): Promise<boolean> {
+   } catch (activityError) {
+     console.warn("Lead archived, but activity log failed:", activityError);
+   }
+-
++  await notifyLeadEvent({
++    module: "leads",
++    action: "archived",
++    title: "Lead Archived",
++    message: `Lead archived: ${archivedLead.companyName}`,
++    related_entity_type: "lead",
++    related_entity_id: archivedLead.id,
++  });
+   return true;
+ }
+ 
+@@ -1680,7 +1718,14 @@ export async function restoreLead(id: string): Promise<boolean> {
+   } catch (activityError) {
+     console.warn("Lead restored, but activity log failed:", activityError);
+   }
+-
++  await notifyLeadEvent({
++    module: "leads",
++    action: "restored",
++    title: "Lead Restored",
++    message: `Lead restored: ${restoredLead.companyName}`,
++    related_entity_type: "lead",
++    related_entity_id: restoredLead.id,
++  });
+   return true;
+ }
+ 
+diff --git a/src/data/quotationStore.ts b/src/data/quotationStore.ts
+index 6c6c83d..f0470c5 100644
+--- a/src/data/quotationStore.ts
++++ b/src/data/quotationStore.ts
+@@ -48,6 +48,18 @@ import { supabase } from "../lib/supabase";
+ 
+ import { createActivityLog } from "./activityLogStore";
+ 
++import { queueNotificationEvent } from "./notificationEventStore";
++
++async function notifyQuotationEvent(
++  event: Parameters<typeof queueNotificationEvent>[0],
++): Promise<void> {
++  try {
++    await queueNotificationEvent(event);
++  } catch (error) {
++    console.warn("Quotation notification could not be queued:", error);
++  }
++}
++
+ /* =========================================================
+ 
+    TYPES
+@@ -1209,7 +1221,14 @@ export async function addQuotation(quotation: Quotation): Promise<Quotation> {
+ 
+     new_data: createdQuotation as unknown as Record<string, unknown>,
+   });
+-
++  await notifyQuotationEvent({
++    module: "quotations",
++    action: "created",
++    title: "New Quotation Created",
++    message: `New quotation ${createdQuotation.quotationNumber} created for ${createdQuotation.clientName || "Lead"}. Amount: ₹${createdQuotation.grandTotal}`,
++    related_entity_type: "quotation",
++    related_entity_id: createdQuotation.id,
++  });
+   return createdQuotation;
+ }
+ 
+@@ -1352,7 +1371,20 @@ export async function updateQuotation(
+       new_data: newData,
+     });
+   }
+-
++  await notifyQuotationEvent({
++    module: "quotations",
++    action:
++      existing.status !== updatedQuotation.status
++        ? "status_changed"
++        : "updated",
++    title:
++      existing.status !== updatedQuotation.status
++        ? "Quotation Status Changed"
++        : "Quotation Updated",
++    message: `Quotation ${updatedQuotation.quotationNumber} updated. Status: ${existing.status} → ${updatedQuotation.status}. Client: ${updatedQuotation.clientName}`,
++    related_entity_type: "quotation",
++    related_entity_id: updatedQuotation.id,
++  });
+   return updatedQuotation;
+ }
+ 
+@@ -1417,7 +1449,14 @@ export async function deleteQuotation(id: string): Promise<boolean> {
+       archivedAt: now,
+     } as unknown as Record<string, unknown>,
+   });
+-
++  await notifyQuotationEvent({
++    module: "quotations",
++    action: "archived",
++    title: "Quotation Archived",
++    message: `Quotation ${quotation.quotationNumber} archived for ${quotation.clientName || "Lead"}.`,
++    related_entity_type: "quotation",
++    related_entity_id: quotation.id,
++  });
+   return true;
+ }
+ 
+@@ -1487,7 +1526,14 @@ export async function restoreQuotation(id: string): Promise<Quotation | null> {
+ 
+     new_data: restoredQuotation as unknown as Record<string, unknown>,
+   });
+-
++  await notifyQuotationEvent({
++    module: "quotations",
++    action: "restored",
++    title: "Quotation Restored",
++    message: `Quotation ${restoredQuotation.quotationNumber} restored for ${restoredQuotation.clientName || "Lead"}.`,
++    related_entity_type: "quotation",
++    related_entity_id: restoredQuotation.id,
++  });
+   return restoredQuotation;
+ }
+ 
+diff --git a/src/data/renewalStore.ts b/src/data/renewalStore.ts
+index 079e230..7777a00 100644
+--- a/src/data/renewalStore.ts
++++ b/src/data/renewalStore.ts
+@@ -1,6 +1,15 @@
+ import { createActivityLog } from "./activityLogStore";
+ import { supabase } from "../lib/supabase";
+-
++import { queueNotificationEvent } from "./notificationEventStore";
++async function notifyRenewalEvent(
++  event: Parameters<typeof queueNotificationEvent>[0],
++): Promise<void> {
++  try {
++    await queueNotificationEvent(event);
++  } catch (error) {
++    console.warn("Renewal notification could not be queued:", error);
++  }
++}
+ /* =========================================================
+    RENEWAL TYPES
+ ========================================================= */
+@@ -792,7 +801,14 @@ export async function addRenewalToSupabase(renewal: Renewal): Promise<Renewal> {
+     description: `Created renewal for "${created.clientName}" - ${created.service}`,
+     new_data: created as unknown as Record<string, unknown>,
+   });
+-
++  await notifyRenewalEvent({
++    module: "renewals",
++    action: "created",
++    title: "New Renewal Created",
++    message: `New renewal created: ${created.clientName} - ${created.service}`,
++    related_entity_type: "renewal",
++    related_entity_id: created.id,
++  });
+   return created;
+ }
+ 
+@@ -882,7 +898,19 @@ export async function updateRenewalInSupabase(
+       new_data: newData,
+     });
+   }
+-
++  await notifyRenewalEvent({
++    module: "renewals",
++    action:
++      existing.status !== updated.status
++        ? "status_changed"
++        : existing.paymentStatus !== updated.paymentStatus
++          ? "payment_updated"
++          : "updated",
++    title: "Renewal Updated",
++    message: `Renewal updated: ${updated.clientName} - ${updated.service}. Status: ${updated.status}, Payment: ${updated.paymentStatus}`,
++    related_entity_type: "renewal",
++    related_entity_id: updated.id,
++  });
+   return updated;
+ }
+ 
+@@ -947,7 +975,14 @@ export async function archiveRenewal(id: string): Promise<boolean> {
+       archivedAt: now,
+     } as unknown as Record<string, unknown>,
+   });
+-
++  await notifyRenewalEvent({
++    module: "renewals",
++    action: "archived",
++    title: "Renewal Archived",
++    message: `Renewal archived: ${existing.clientName} - ${existing.service}`,
++    related_entity_type: "renewal",
++    related_entity_id: existing.id,
++  });
+   return true;
+ }
+ 
+@@ -1001,7 +1036,14 @@ export async function restoreRenewal(id: string): Promise<Renewal | null> {
+     old_data: existing as unknown as Record<string, unknown>,
+     new_data: restored as unknown as Record<string, unknown>,
+   });
+-
++  await notifyRenewalEvent({
++    module: "renewals",
++    action: "restored",
++    title: "Renewal Restored",
++    message: `Renewal restored: ${restored.clientName} - ${restored.service}`,
++    related_entity_type: "renewal",
++    related_entity_id: restored.id,
++  });
+   return restored;
+ }
+ 
+diff --git a/src/pages/AddFollowUp.tsx b/src/pages/AddFollowUp.tsx
+index b5c9f74..bd3f20a 100644
+--- a/src/pages/AddFollowUp.tsx
++++ b/src/pages/AddFollowUp.tsx
+@@ -127,6 +127,10 @@ export default function AddFollowUp() {
+ 
+   const [saving, setSaving] = useState(false);
+ 
++  const [relatedSearch, setRelatedSearch] = useState("");
++
++  const [relatedDropdownOpen, setRelatedDropdownOpen] = useState(false);
++
+   /* =======================================================
+      LOAD LEADS
+   ======================================================= */
+@@ -328,6 +332,20 @@ export default function AddFollowUp() {
+     });
+   }, [form.relatedType, leads, clients, quotations, renewals]);
+ 
++  const filteredRelatedRecords = useMemo(() => {
++    const query = relatedSearch.trim().toLowerCase();
++
++    if (!query) {
++      return relatedRecords;
++    }
++
++    return relatedRecords.filter((record) =>
++      [record.name, record.id, record.contactPerson, record.phone]
++        .filter(Boolean)
++        .some((value) => value.toLowerCase().includes(query)),
++    );
++  }, [relatedRecords, relatedSearch]);
++
+   /* =======================================================
+      DEFAULT ASSIGNED TEAM MEMBER
+      
+@@ -446,6 +464,9 @@ export default function AddFollowUp() {
+ 
+       phone: "",
+     }));
++
++    setRelatedSearch("");
++    setRelatedDropdownOpen(false);
+   }
+ 
+   /* =======================================================
+@@ -693,21 +714,106 @@ export default function AddFollowUp() {
+                 Select {form.relatedType} *
+               </label>
+ 
+-              <select
+-                value={form.relatedId}
+-                onChange={(event) =>
+-                  handleRelatedRecordChange(event.target.value)
+-                }
+-                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+-              >
+-                <option value="">Select {form.relatedType}</option>
+-
+-                {relatedRecords.map((record) => (
+-                  <option key={record.id} value={record.id}>
+-                    {record.name} — {record.id}
+-                  </option>
+-                ))}
+-              </select>
++              <div className="relative">
++                <button
++                  type="button"
++                  onClick={() =>
++                    setRelatedDropdownOpen((previous) => !previous)
++                  }
++                  aria-haspopup="listbox"
++                  aria-expanded={relatedDropdownOpen}
++                  className="flex w-full items-center justify-between rounded-lg border border-gray-300 bg-white px-4 py-3 text-left outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
++                >
++                  <span
++                    className={
++                      form.relatedId ? "text-gray-900" : "text-gray-400"
++                    }
++                  >
++                    {relatedRecords.find(
++                      (record) => record.id === form.relatedId,
++                    )
++                      ? `${relatedRecords.find((record) => record.id === form.relatedId)?.name} — ${form.relatedId}`
++                      : `Select ${form.relatedType}`}
++                  </span>
++                  <svg
++                    className={`h-5 w-5 shrink-0 text-gray-500 transition-transform ${
++                      relatedDropdownOpen ? "rotate-180" : ""
++                    }`}
++                    viewBox="0 0 20 20"
++                    fill="currentColor"
++                    aria-hidden="true"
++                  >
++                    <path
++                      fillRule="evenodd"
++                      d="M5.22 7.22a.75.75 0 011.06 0L10 10.94l3.72-3.72a.75.75 0 111.06 1.06l-4.25 4.25a.75.75 0 01-1.06 0L5.22 8.28a.75.75 0 010-1.06z"
++                      clipRule="evenodd"
++                    />
++                  </svg>
++                </button>
++
++                {relatedDropdownOpen && (
++                  <div className="absolute z-30 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
++                    <div className="border-b border-gray-200 p-2">
++                      <input
++                        type="search"
++                        autoFocus
++                        value={relatedSearch}
++                        onChange={(event) =>
++                          setRelatedSearch(event.target.value)
++                        }
++                        onKeyDown={(event) => {
++                          if (event.key === "Escape") {
++                            setRelatedDropdownOpen(false);
++                          }
++                        }}
++                        placeholder={`Search ${form.relatedType.toLowerCase()} name or ID...`}
++                        aria-label={`Search ${form.relatedType} by name or ID`}
++                        className="w-full rounded-md border border-gray-300 px-3 py-2.5 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
++                      />
++                      <p className="mt-1 px-1 text-xs text-gray-500">
++                        {filteredRelatedRecords.length} of{" "}
++                        {relatedRecords.length} {form.relatedType.toLowerCase()}{" "}
++                        records
++                      </p>
++                    </div>
++
++                    <div
++                      className="max-h-60 overflow-y-auto py-1"
++                      role="listbox"
++                    >
++                      {filteredRelatedRecords.length > 0 ? (
++                        filteredRelatedRecords.map((record) => (
++                          <button
++                            key={record.id}
++                            type="button"
++                            role="option"
++                            aria-selected={form.relatedId === record.id}
++                            onClick={() => {
++                              handleRelatedRecordChange(record.id);
++                              setRelatedDropdownOpen(false);
++                              setRelatedSearch("");
++                            }}
++                            className={`w-full px-4 py-2.5 text-left text-sm hover:bg-blue-50 ${
++                              form.relatedId === record.id
++                                ? "bg-blue-50 font-medium text-blue-700"
++                                : "text-gray-800"
++                            }`}
++                          >
++                            <span className="block">{record.name}</span>
++                            <span className="mt-0.5 block text-xs text-gray-500">
++                              {record.id}
++                            </span>
++                          </button>
++                        ))
++                      ) : (
++                        <p className="px-4 py-5 text-center text-sm text-gray-500">
++                          No matching {form.relatedType.toLowerCase()} found.
++                        </p>
++                      )}
++                    </div>
++                  </div>
++                )}
++              </div>
+             </div>
+           </div>
+         </section>
+diff --git a/src/pages/AuthCallback.tsx b/src/pages/AuthCallback.tsx
+index 0ce7eae..830b276 100644
+--- a/src/pages/AuthCallback.tsx
++++ b/src/pages/AuthCallback.tsx
+@@ -22,9 +22,9 @@ export default function AuthCallback() {
+       console.warn("[CRM Audio] Greeting chime failed:", err);
+     });
+ 
+-    speak(`${greeting}. Welcome to भारत रथ CRM.`, {
+-      rate: 0.9,
+-      pitch: 1.05,
++    speak(`${greeting}. Login successful.`, {
++      rate: 0.88,
++      pitch: 1.1,
+       volume: 0.9,
+     });
+   };
+diff --git a/src/pages/EditQuotation.tsx b/src/pages/EditQuotation.tsx
+index 5638e5f..a789683 100644
+--- a/src/pages/EditQuotation.tsx
++++ b/src/pages/EditQuotation.tsx
+@@ -11,6 +11,7 @@ import {
+ 
+ import { getServices } from "../data/serviceStore";
+ import { getClients } from "../data/clientStore";
++import { getLeads, type Lead } from "../data/leadStore";
+ import SearchableClientSelect from "../components/SearchableClientSelect";
+ 
+ type AnyRecord = Record<string, any>;
+@@ -153,6 +154,9 @@ export default function EditQuotation() {
+ 
+   const [clients, setClients] = useState<AnyRecord[]>([]);
+ 
++  const [leads, setLeads] = useState<Lead[]>([]);
++  const [leadId, setLeadId] = useState("");
++
+   const [services, setServices] = useState<AnyRecord[]>([]);
+ 
+   const [clientId, setClientId] = useState("");
+@@ -211,6 +215,7 @@ export default function EditQuotation() {
+         setQuotation(data);
+ 
+         setClientId(text(data.clientId ?? ""));
++        setLeadId(text(data.leadId ?? ""));
+ 
+         /*
+           IMPORTANT:
+@@ -272,13 +277,17 @@ export default function EditQuotation() {
+     const loadData = async () => {
+       try {
+         const loadedClients = getClients() || [];
+-        const loadedServices = await getServices();
++        const [loadedLeads, loadedServices] = await Promise.all([
++          getLeads(),
++          getServices(),
++        ]);
+ 
+         if (!mounted) {
+           return;
+         }
+ 
+         setClients(loadedClients as AnyRecord[]);
++        setLeads(loadedLeads || []);
+         setServices(loadedServices as AnyRecord[]);
+       } catch (error) {
+         console.error("Failed to load clients/services:", error);
+@@ -549,8 +558,8 @@ export default function EditQuotation() {
+       return;
+     }
+ 
+-    if (!clientId) {
+-      setError("Please select a client.");
++    if (!clientId && !leadId) {
++      setError("Please select a client or a related lead.");
+       return;
+     }
+ 
+@@ -590,10 +599,12 @@ export default function EditQuotation() {
+     const immutableQuotationNumber = quotation.quotationNumber;
+ 
+     const updatedQuotation: Partial<Quotation> = {
+-      clientId,
++      clientId: clientId || undefined,
+ 
+       clientName,
+ 
++      leadId: leadId || undefined,
++
+       quotationNumber: immutableQuotationNumber,
+ 
+       quotationDate,
+@@ -737,6 +748,42 @@ export default function EditQuotation() {
+               onChange={setClientId}
+               placeholder="Select Client"
+             />
++            <p className="mt-1 text-xs text-gray-500">
++              Select a client, a related lead, or both.
++            </p>
++          </div>
++
++          {/* RELATED LEAD */}
++          <div className="min-w-0 md:col-span-2">
++            <label className="mb-2 block text-sm font-medium text-gray-900">
++              Related Lead
++            </label>
++
++            <select
++              value={leadId}
++              onChange={(event) => setLeadId(event.target.value)}
++              className="w-full min-w-0 rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm focus:border-green-500 focus:outline-none"
++            >
++              <option value="">No Lead / Direct Client</option>
++
++              {leadId && !leads.some((lead) => text(lead.id) === leadId) && (
++                <option value={leadId}>
++                  Previously linked Lead ({leadId})
++                </option>
++              )}
++
++              {leads.map((lead) => (
++                <option key={text(lead.id)} value={text(lead.id)}>
++                  {text(lead.id)} —{" "}
++                  {text(
++                    lead.companyName ??
++                      (lead as AnyRecord).company_name ??
++                      (lead as AnyRecord).name ??
++                      "Unnamed Lead",
++                  )}
++                </option>
++              ))}
++            </select>
+           </div>
+ 
+           {/* QUOTATION NUMBER */}
+diff --git a/src/pages/FollowUps.tsx b/src/pages/FollowUps.tsx
+index b234a70..c63504b 100644
+--- a/src/pages/FollowUps.tsx
++++ b/src/pages/FollowUps.tsx
+@@ -578,6 +578,12 @@ export default function FollowUps() {
+   }
+ 
+   async function handleArchive(id: string) {
++    const confirmed = window.confirm(
++      `Are you sure you want to archive follow-up ${id}? It will be moved to Archived Records.`,
++    );
++
++    if (!confirmed) return;
++
+     try {
+       const success = await deleteFollowUp(id);
+ 
+diff --git a/src/pages/LeadDetails.tsx b/src/pages/LeadDetails.tsx
+index 3736827..af061b4 100644
+--- a/src/pages/LeadDetails.tsx
++++ b/src/pages/LeadDetails.tsx
+@@ -489,6 +489,29 @@ export default function LeadDetails() {
+         </div>
+       </div>
+ 
++      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
++        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
++          <p className="text-xs font-medium text-slate-500">Expected Value</p>
++          <p className="mt-1 text-lg font-bold text-slate-900">
++            ₹{Number(lead.expectedValue || 0).toLocaleString("en-IN")}
++          </p>
++        </div>
++        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
++          <p className="text-xs font-medium text-slate-500">Sales Person</p>
++          <p className="mt-1 break-words text-sm font-semibold text-slate-900">
++            {salesPerson?.name || lead.assignedTo || "—"}
++          </p>
++        </div>
++        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
++          <p className="text-xs font-medium text-slate-500">Next Follow-up</p>
++          <p className="mt-1 break-words text-sm font-semibold text-slate-900">
++            {lead.nextFollowUpDate
++              ? `${lead.nextFollowUpDate}${lead.nextFollowUpTime ? ` · ${lead.nextFollowUpTime}` : ""}`
++              : "Not scheduled"}
++          </p>
++        </div>
++      </section>
++
+       {/* =================================================
+           CONVERSION
+       ================================================= */}
+@@ -766,55 +789,101 @@ export default function LeadDetails() {
+           </div>
+         ) : (
+           followUps.length > 0 && (
+-            <div className="mt-5 overflow-x-auto">
+-              <table className="w-full text-left text-sm">
+-                <thead>
+-                  <tr className="border-b border-gray-200 text-xs text-gray-500">
+-                    <th className="px-3 py-3">Date</th>
+-
+-                    <th className="px-3 py-3">Purpose</th>
+-
+-                    <th className="px-3 py-3">Assigned To</th>
+-
+-                    <th className="px-3 py-3">Status</th>
+-
+-                    <th className="px-3 py-3">Action</th>
+-                  </tr>
+-                </thead>
+-
+-                <tbody>
+-                  {followUps.map((followUp) => (
+-                    <tr key={followUp.id} className="border-b border-gray-100">
+-                      <td className="px-3 py-3">
+-                        {followUp.followUpDate}
+-
+-                        {followUp.followUpTime
+-                          ? ` ${followUp.followUpTime}`
+-                          : ""}
+-                      </td>
+-
+-                      <td className="px-3 py-3">{followUp.purpose || "-"}</td>
+-
+-                      <td className="px-3 py-3">
+-                        {followUp.assignedTo || "-"}
+-                      </td>
+-
+-                      <td className="px-3 py-3">{followUp.status}</td>
+-
+-                      <td className="px-3 py-3">
+-                        <button
+-                          type="button"
+-                          onClick={() => navigate(`/follow-ups/${followUp.id}`)}
+-                          className="text-green-600 hover:underline"
+-                        >
+-                          View
+-                        </button>
+-                      </td>
++            <>
++              <div className="mt-5 space-y-3 md:hidden">
++                {followUps.map((followUp) => (
++                  <article
++                    key={followUp.id}
++                    className="rounded-lg border border-gray-200 bg-gray-50 p-3"
++                  >
++                    <div className="flex items-start justify-between gap-3">
++                      <div className="min-w-0">
++                        <p className="text-xs text-gray-500">Date & Time</p>
++                        <p className="mt-1 text-sm font-semibold text-gray-900">
++                          {followUp.followUpDate}
++                          {followUp.followUpTime
++                            ? ` · ${followUp.followUpTime}`
++                            : ""}
++                        </p>
++                      </div>
++                      <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-gray-700">
++                        {followUp.status}
++                      </span>
++                    </div>
++                    <p className="mt-3 text-xs text-gray-500">Purpose</p>
++                    <p className="mt-1 break-words text-sm text-gray-800">
++                      {followUp.purpose || "-"}
++                    </p>
++                    <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-200 pt-3">
++                      <p className="min-w-0 break-words text-xs text-gray-600">
++                        Assigned to: {followUp.assignedTo || "-"}
++                      </p>
++                      <button
++                        type="button"
++                        onClick={() => navigate(`/follow-ups/${followUp.id}`)}
++                        className="shrink-0 text-sm font-medium text-green-700 hover:underline"
++                      >
++                        View
++                      </button>
++                    </div>
++                  </article>
++                ))}
++              </div>
++              <div className="mt-5 hidden overflow-x-auto rounded-lg border border-gray-100 md:block">
++                <table className="w-full text-left text-sm">
++                  <thead>
++                    <tr className="border-b border-gray-200 text-xs text-gray-500">
++                      <th className="px-3 py-3">Date</th>
++
++                      <th className="px-3 py-3">Purpose</th>
++
++                      <th className="px-3 py-3">Assigned To</th>
++
++                      <th className="px-3 py-3">Status</th>
++
++                      <th className="px-3 py-3">Action</th>
+                     </tr>
+-                  ))}
+-                </tbody>
+-              </table>
+-            </div>
++                  </thead>
++
++                  <tbody>
++                    {followUps.map((followUp) => (
++                      <tr
++                        key={followUp.id}
++                        className="border-b border-gray-100"
++                      >
++                        <td className="px-3 py-3">
++                          {followUp.followUpDate}
++
++                          {followUp.followUpTime
++                            ? ` ${followUp.followUpTime}`
++                            : ""}
++                        </td>
++
++                        <td className="px-3 py-3">{followUp.purpose || "-"}</td>
++
++                        <td className="px-3 py-3">
++                          {followUp.assignedTo || "-"}
++                        </td>
++
++                        <td className="px-3 py-3">{followUp.status}</td>
++
++                        <td className="px-3 py-3">
++                          <button
++                            type="button"
++                            onClick={() =>
++                              navigate(`/follow-ups/${followUp.id}`)
++                            }
++                            className="text-green-600 hover:underline"
++                          >
++                            View
++                          </button>
++                        </td>
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            </>
+           )
+         )}
+       </section>
+diff --git a/src/pages/Leads.tsx b/src/pages/Leads.tsx
+index 18d8fb5..8d811c1 100644
+--- a/src/pages/Leads.tsx
++++ b/src/pages/Leads.tsx
+@@ -21,7 +21,7 @@ export default function Leads() {
+   const navigate = useNavigate();
+   const [leads, setLeads] = useState<Lead[]>([]);
+   const [loading, setLoading] = useState(true);
+-  const [viewMode] = useState<"active" | "archived">("active");
++  const [viewMode, setViewMode] = useState<"active" | "archived">("active");
+   const [search, setSearch] = useState("");
+   const [statusFilter, setStatusFilter] = useState("All");
+   const [priorityFilter, setPriorityFilter] = useState("All");
+@@ -197,6 +197,7 @@ export default function Leads() {
+       );
+       return;
+     }
++
+     try {
+       await updateLeadStatus(lead.id, status);
+       await refresh();
+@@ -259,7 +260,7 @@ export default function Leads() {
+     const convertedClient = getConvertedClient(lead);
+     const isConverted = Boolean(lead.convertedClientId);
+     return (
+-      <div className="flex flex-wrap gap-2">
++      <div className="inline-flex w-max flex-nowrap items-center gap-2 whitespace-nowrap">
+         <button
+           type="button"
+           onClick={() => navigate(`/leads/${lead.id}`)}
+@@ -351,18 +352,33 @@ export default function Leads() {
+         <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+           <button
+             type="button"
+-            onClick={() => navigate("/add-lead")}
+-            className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700"
+-          >
+-            + Add Lead
+-          </button>
+-          <button
+-            type="button"
+-            onClick={() => setShowBulkUpload(true)}
+-            className="w-full rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 hover:bg-green-100"
++            onClick={() =>
++              setViewMode((current) =>
++                current === "active" ? "archived" : "active",
++              )
++            }
++            className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+           >
+-            ↑ Upload Leads
++            {viewMode === "active" ? "Archived Leads" : "← Active Leads"}
+           </button>
++          {viewMode === "active" && (
++            <>
++              <button
++                type="button"
++                onClick={() => navigate("/add-lead")}
++                className="w-full rounded-lg bg-green-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-green-700"
++              >
++                + Add Lead
++              </button>
++              <button
++                type="button"
++                onClick={() => setShowBulkUpload(true)}
++                className="w-full rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-700 hover:bg-green-100 sm:col-span-2"
++              >
++                ↑ Upload Leads
++              </button>
++            </>
++          )}
+         </div>
+       </div>
+ 
+@@ -630,7 +646,9 @@ export default function Leads() {
+                 <th className="px-4 py-3">Value</th>
+                 <th className="px-4 py-3">Priority</th>
+                 <th className="px-4 py-3">Status</th>
+-                <th className="px-4 py-3 text-right">Action</th>
++                <th className="min-w-[300px] whitespace-nowrap px-4 py-3 text-right">
++                  Action
++                </th>
+               </tr>
+             </thead>
+             <tbody>
+@@ -743,8 +761,8 @@ export default function Leads() {
+                           <option value="Lost">Lost</option>
+                         </select>
+                       </td>
+-                      <td className="px-4 py-4 text-right">
+-                        <div className="flex min-w-[190px] flex-wrap justify-end gap-2">
++                      <td className="whitespace-nowrap px-4 py-4 text-right">
++                        <div className="inline-flex min-w-[300px] flex-nowrap items-center justify-end gap-2 whitespace-nowrap">
+                           {renderActions(lead)}
+                         </div>
+                       </td>
+diff --git a/src/pages/Settings.tsx b/src/pages/Settings.tsx
+index 6b26702..0c92975 100644
+--- a/src/pages/Settings.tsx
++++ b/src/pages/Settings.tsx
+@@ -23,6 +23,8 @@ import { playSound, speak } from "../audio/soundManager";
+ 
+ import { downloadCrmBackup } from "../data/backupStore";
+ 
++import NotificationCenter from "./NotificationCenter";
++
+ type SettingsSection =
+   | "business"
+   | "team"
+@@ -34,7 +36,8 @@ type SettingsSection =
+   | "preferences"
+   | "data"
+   | "activity"
+-  | "archived";
++  | "archived"
++  | "notificationCenter";
+ 
+ type BusinessSettings = {
+   businessName: string;
+@@ -732,6 +735,12 @@ export default function Settings() {
+       icon: "💾",
+       description: "Data export and backup tools",
+     },
++    {
++      key: "notificationCenter",
++      label: "Notifications",
++      icon: "📢",
++      description: "Email, WhatsApp and delivery history",
++    },
+   ];
+ 
+   return (
+@@ -1742,6 +1751,12 @@ export default function Settings() {
+               </div>
+             </div>
+           )}
++          {/* NOTIFICATION CENTER */}
++
++          {activeSection === "notificationCenter" && isAdministrator && (
++            <NotificationCenter />
++          )}
++
+           {/* ARCHIVED RECORDS */}
+ 
+           {activeSection === "archived" && <ArchivedRecords />}

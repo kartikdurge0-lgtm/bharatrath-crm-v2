@@ -235,6 +235,7 @@ export default function Settings() {
     mobile: "",
     email: "",
     type: "Staff" as SalesPersonType,
+    profileId: "",
     commissionPercent: "0",
     notes: "",
   });
@@ -333,6 +334,7 @@ export default function Settings() {
       mobile: "",
       email: "",
       type: "Staff",
+      profileId: "",
       commissionPercent: "0",
       notes: "",
     });
@@ -347,6 +349,7 @@ export default function Settings() {
       mobile: "",
       email: "",
       type: "Staff",
+      profileId: "",
       commissionPercent: "0",
       notes: "",
     });
@@ -361,6 +364,7 @@ export default function Settings() {
       mobile: person.mobile,
       email: person.email,
       type: person.type,
+      profileId: person.profileId ?? "",
       commissionPercent: String(person.commissionPercent),
       notes: person.notes,
     });
@@ -394,6 +398,10 @@ export default function Settings() {
           mobile: salesPersonForm.mobile.trim(),
           email: salesPersonForm.email.trim(),
           type: salesPersonForm.type,
+          profileId:
+            salesPersonForm.type === "External"
+              ? null
+              : salesPersonForm.profileId || null,
           commissionPercent: commission,
           notes: salesPersonForm.notes.trim(),
         });
@@ -412,6 +420,10 @@ export default function Settings() {
         mobile: salesPersonForm.mobile.trim(),
         email: salesPersonForm.email.trim(),
         type: salesPersonForm.type,
+        profileId:
+          salesPersonForm.type === "External"
+            ? null
+            : salesPersonForm.profileId || null,
         commissionPercent: commission,
         status: "Active",
         notes: salesPersonForm.notes.trim(),
@@ -425,7 +437,16 @@ export default function Settings() {
     } catch (error) {
       console.error("Failed to save sales person:", error);
 
-      setMessage("Failed to save Sales Person. Please try again.");
+      const errorMessage =
+        error instanceof Error ? error.message : "Please try again.";
+      setMessage(
+        errorMessage
+          .toLowerCase()
+          .includes("sales_persons_profile_id_unique") ||
+          errorMessage.toLowerCase().includes("duplicate key")
+          ? "This CRM User is already linked to another Sales Person."
+          : `Failed to save Sales Person. ${errorMessage}`,
+      );
     }
   };
 
@@ -448,6 +469,18 @@ export default function Settings() {
       setMessage("Failed to deactivate Sales Person. Please try again.");
     }
   };
+
+  const availableCRMUsers = crmUsers.filter((user) => {
+    if (!user.is_active || !["Sales", "Operations"].includes(user.role)) {
+      return false;
+    }
+
+    const linkedPerson = salesPersons.find(
+      (person) => person.profileId === user.id,
+    );
+
+    return !linkedPerson || linkedPerson.id === editingSalesPersonId;
+  });
 
   const refreshCRMUsers = async () => {
     try {
@@ -1014,9 +1047,43 @@ export default function Settings() {
                         setSalesPersonForm({
                           ...salesPersonForm,
                           type: value as SalesPersonType,
+                          profileId:
+                            value === "External"
+                              ? ""
+                              : salesPersonForm.profileId,
                         })
                       }
                     />
+
+                    {salesPersonForm.type !== "External" && (
+                      <div className="min-w-0">
+                        <label className="mb-1.5 block text-sm font-medium text-slate-700">
+                          Link CRM User
+                        </label>
+                        <select
+                          value={salesPersonForm.profileId}
+                          onChange={(e) =>
+                            setSalesPersonForm({
+                              ...salesPersonForm,
+                              profileId: e.target.value,
+                            })
+                          }
+                          className="w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100"
+                        >
+                          <option value="">Not linked</option>
+                          {availableCRMUsers.map((user) => (
+                            <option key={user.id} value={user.id}>
+                              {user.full_name || user.email || "Unnamed user"} —{" "}
+                              {user.role}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Link the CRM login used by this team member. Each user
+                          can be linked to one Sales Person only.
+                        </p>
+                      </div>
+                    )}
 
                     <InputField
                       label="Commission (%)"
@@ -1085,7 +1152,7 @@ export default function Settings() {
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="min-w-[780px] w-full text-sm">
+                  <table className="min-w-[920px] w-full text-sm">
                     <thead className="bg-[#F4F7FA]">
                       <tr>
                         <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-700">
@@ -1094,6 +1161,10 @@ export default function Settings() {
 
                         <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-700">
                           Type
+                        </th>
+
+                        <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-700">
+                          CRM User
                         </th>
 
                         <th className="whitespace-nowrap px-4 py-3 text-left font-semibold text-slate-700">
@@ -1114,7 +1185,7 @@ export default function Settings() {
                       {salesPersons.length === 0 ? (
                         <tr>
                           <td
-                            colSpan={5}
+                            colSpan={6}
                             className="px-4 py-10 text-center text-slate-500"
                           >
                             No active sales persons found.
@@ -1148,6 +1219,29 @@ export default function Settings() {
                               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
                                 {person.type}
                               </span>
+                            </td>
+
+                            <td className="max-w-[220px] px-4 py-3">
+                              {person.profileId ? (
+                                <div>
+                                  <div className="truncate font-medium text-slate-800">
+                                    {crmUsers.find(
+                                      (user) => user.id === person.profileId,
+                                    )?.full_name ||
+                                      crmUsers.find(
+                                        (user) => user.id === person.profileId,
+                                      )?.email ||
+                                      "Linked user"}
+                                  </div>
+                                  <div className="mt-0.5 text-xs text-green-700">
+                                    Linked
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-400">
+                                  Not linked
+                                </span>
+                              )}
                             </td>
 
                             <td className="whitespace-nowrap px-4 py-3 text-slate-600">

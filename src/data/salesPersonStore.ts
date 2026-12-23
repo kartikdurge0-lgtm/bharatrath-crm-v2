@@ -13,6 +13,7 @@ export type SalesPerson = {
   commissionPercent: number;
   status: SalesPersonStatus;
   notes: string;
+  profileId?: string | null;
   createdAt: string;
   updatedAt?: string;
 };
@@ -26,6 +27,7 @@ type SalesPersonRow = {
   commission_percent: number | null;
   is_active: boolean;
   notes: string | null;
+  profile_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -44,6 +46,7 @@ function mapSalesPerson(row: SalesPersonRow): SalesPerson {
     commissionPercent: Number(row.commission_percent ?? 0),
     status: row.is_active ? "Active" : "Inactive",
     notes: row.notes ?? "",
+    profileId: row.profile_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -200,6 +203,7 @@ export async function addSalesPerson(
       commission_percent: salesPerson.commissionPercent,
       is_active: salesPerson.status === "Active",
       notes: salesPerson.notes?.trim() || null,
+      profile_id: salesPerson.profileId || null,
     })
     .select("*")
     .single();
@@ -325,6 +329,10 @@ export async function updateSalesPerson(
 
   if (updates.notes !== undefined) {
     databaseUpdates.notes = updates.notes.trim() || null;
+  }
+
+  if (updates.profileId !== undefined) {
+    databaseUpdates.profile_id = updates.profileId || null;
   }
 
   // -----------------------------------------------------

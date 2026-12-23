@@ -2291,8 +2291,14 @@ export interface InvoiceSummary {
 export async function getInvoiceSummary(): Promise<InvoiceSummary> {
   const invoices = await getInvoicesFromSupabase();
 
+  // Financial totals include only issued invoices.
+  // Draft invoices are not yet issued and Cancelled invoices are excluded.
   const activeInvoices = invoices.filter(
     (invoice) => invoice.status !== "Cancelled",
+  );
+
+  const financialInvoices = activeInvoices.filter(
+    (invoice) => invoice.status !== "Draft",
   );
 
   const total = invoices.length;
@@ -2310,11 +2316,11 @@ export async function getInvoiceSummary(): Promise<InvoiceSummary> {
   ).length;
 
   const totalValue = roundMoney(
-    activeInvoices.reduce((sum, invoice) => sum + invoice.grandTotal, 0),
+    financialInvoices.reduce((sum, invoice) => sum + invoice.grandTotal, 0),
   );
 
   const totalPaid = roundMoney(
-    activeInvoices.reduce(
+    financialInvoices.reduce(
       (sum, invoice) => sum + getActivePaymentTotal(invoice),
       0,
     ),
